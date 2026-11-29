@@ -29,6 +29,12 @@ $ckOld1 = $koneksi->query("SHOW COLUMNS FROM tb_denda LIKE 'mangkir_bln_dari'");
 if ($ckOld1 && $ckOld1->num_rows > 0) { $koneksi->query("ALTER TABLE tb_denda DROP COLUMN mangkir_bln_dari"); }
 $ckOld2 = $koneksi->query("SHOW COLUMNS FROM tb_denda LIKE 'mangkir_bln_sampai'");
 if ($ckOld2 && $ckOld2->num_rows > 0) { $koneksi->query("ALTER TABLE tb_denda DROP COLUMN mangkir_bln_sampai"); }
+// Tanggal mulai berlakunya denda
+$ckDm = $koneksi->query("SHOW COLUMNS FROM tb_denda LIKE 'denda_mulai_tgl'");
+if ($ckDm && $ckDm->num_rows == 0) { $koneksi->query("ALTER TABLE tb_denda ADD COLUMN denda_mulai_tgl DATE NULL DEFAULT NULL"); }
+$tampil = $koneksi->query("SELECT * FROM tb_denda LIMIT 1");
+$data = $tampil ? $tampil->fetch_assoc() : [];
+$denda_mulai = !empty($data['denda_mulai_tgl']) ? $data['denda_mulai_tgl'] : '';
 // --- Toleransi ---
 $koneksi->query("CREATE TABLE IF NOT EXISTS tb_toleransi (id INT AUTO_INCREMENT PRIMARY KEY, toleransi_masuk INT DEFAULT 10, toleransi_istirahat_keluar INT DEFAULT 5, toleransi_istirahat_masuk INT DEFAULT 10, toleransi_pulang INT DEFAULT 5) ENGINE=InnoDB DEFAULT CHARSET=latin1");
 $cek = $koneksi->query("SELECT COUNT(*) as c FROM tb_toleransi");
@@ -45,7 +51,10 @@ if (isset($_POST['simpan_denda'])) {
     $tdendaistirahatmasuk = $_POST['tdendaistirahatmasuk'] ?? '';
     $tdendapulang = $_POST['tdendapulang'] ?? '';
     $tdendatidaklengkap = $_POST['tdendatidaklengkap'] ?? '';
-    $sql = $koneksi->query("UPDATE tb_denda SET denda_masuk = '$tdendamasuk', denda_istirahat_keluar = '$tdendaistirahatkeluar', denda_istirahat_masuk = '$tdendaistirahatmasuk', denda_pulang = '$tdendapulang', denda_tidak_lengkap = '$tdendatidaklengkap'");
+    $tdenda_mulai = trim($_POST['tdenda_mulai'] ?? '');
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tdenda_mulai)) $tdenda_mulai = '';
+    $mulai_sql = $tdenda_mulai === '' ? "NULL" : "'$tdenda_mulai'";
+    $sql = $koneksi->query("UPDATE tb_denda SET denda_masuk = '$tdendamasuk', denda_istirahat_keluar = '$tdendaistirahatkeluar', denda_istirahat_masuk = '$tdendaistirahatmasuk', denda_pulang = '$tdendapulang', denda_tidak_lengkap = '$tdendatidaklengkap', denda_mulai_tgl = $mulai_sql");
     if ($sql) { echo "<!DOCTYPE html><html><head><script src='https://cdn.jsdelivr.net/npm/sweetalert2@11'></script></head><body><script>Swal.fire({icon:'success',title:'Berhasil',text:'Denda berhasil diperbarui',confirmButtonColor:'#2563eb'}).then(()=>{window.location.href='?page=denda';});</script></body></html>"; exit; }
 }
 if (isset($_POST['simpan_toleransi'])) {
@@ -86,6 +95,7 @@ if (isset($_POST['simpan_mangkir'])) {
                     <div><label class="block text-sm font-bold text-gray-700 mb-2">Denda Masuk Istirahat (Telat) <span class="text-rose-500">*</span></label><div class="relative"><div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><span class="text-gray-400 font-bold">Rp</span></div><input type="number" name="tdendaistirahatmasuk" value="<?= htmlspecialchars($dendaistirahatmasuk) ?>" required class="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-xl bg-gray-50 focus:ring-2 focus:ring-blue-500 font-medium"/></div></div>
                     <div><label class="block text-sm font-bold text-gray-700 mb-2">Denda Pulang Awal <span class="text-rose-500">*</span></label><div class="relative"><div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><span class="text-gray-400 font-bold">Rp</span></div><input type="number" name="tdendapulang" value="<?= htmlspecialchars($dendapulang) ?>" required class="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-xl bg-gray-50 focus:ring-2 focus:ring-blue-500 font-medium"/></div></div>
                     <div><label class="block text-sm font-bold text-gray-700 mb-2">DENDA ABSENSI TIDAK LENGKAP <span class="text-rose-500">*</span></label><div class="relative"><div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><span class="text-gray-400 font-bold">Rp</span></div><input type="number" name="tdendatidaklengkap" value="<?= htmlspecialchars($dendatidaklengkap) ?>" required class="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-xl bg-gray-50 focus:ring-2 focus:ring-blue-500 font-medium"/></div></div>
+                    <div><label class="block text-sm font-bold text-gray-700 mb-2">Denda Berlaku Mulai Tanggal</label><input type="date" name="tdenda_mulai" value="<?= htmlspecialchars($denda_mulai) ?>" class="block w-full px-3 py-3 border border-gray-300 rounded-xl bg-gray-50 focus:ring-2 focus:ring-blue-500 font-medium"/><p class="text-xs text-gray-400 mt-1">Kosong = berlaku semua tanggal. Sebelum tanggal ini tidak kena denda.</p></div>
                 </div>
                 <div class="flex justify-end pt-6 border-t border-gray-100"><button type="submit" name="simpan_denda" class="inline-flex items-center px-6 py-2.5 text-sm font-bold rounded-xl shadow-md text-white bg-blue-600 hover:bg-blue-700"><i class="fas fa-save mr-2"></i> Simpan Denda</button></div>
             </div>

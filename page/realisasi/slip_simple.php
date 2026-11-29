@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../denda_helper.php';
 require_once __DIR__ . '/../../lembur_helper.php';
 $id = $_GET['id'] ?? '';
 // Gate OS: slip ini hanya boleh dibuka untuk karyawan OS yang login.
@@ -227,6 +228,9 @@ $isLate = ((!$is_flexible || $id_pengganti_slip > 0) && !empty($row['ra_masuk'])
                                 $potIstirahatValue = ($isEarlyBreak ? $globalDendaIstirahatKeluar : 0) + ($isLateBreak ? $globalDendaIstirahatMasuk : 0);
                                 $potPulangValue = $isEarlyOut ? $globalDendaPulang : 0;
                                 $potTidakLengkapValue = ($hasIncompleteMain || $hasIncompleteBreak) ? $globalDendaTidakLengkap : 0;
+                            }
+                            if (!denda_aktif($koneksi, $row['tgl_realisasi_detail'] ?? '')) {
+                                $potTelatValue = 0; $potIstirahatValue = 0; $potPulangValue = 0; $potTidakLengkapValue = 0;
                             }
                             // 2026-11-13 (borongan): upah ikut total borongan, bukan gaji pokok.
                             $bor_total_row = $bor_map_slip[(int)($row['id_realisasi_detail'] ?? 0)] ?? 0;

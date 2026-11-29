@@ -1,6 +1,27 @@
 <?php
 // Library sync realisasi (dipakai kelola.php & tarik_ajax.php). Guarded agar aman double-include.
 require_once __DIR__ . '/grouping_lib.php';
+if (!function_exists('denda_mulai_tgl')) {
+    function denda_mulai_tgl($koneksi)
+    {
+        static $c = null;
+        if ($c !== null) return $c;
+        $c = '';
+        $ck = @$koneksi->query("SHOW COLUMNS FROM tb_denda LIKE 'denda_mulai_tgl'");
+        if ($ck && $ck->num_rows > 0) {
+            $q = @$koneksi->query("SELECT denda_mulai_tgl FROM tb_denda LIMIT 1");
+            if ($q && ($r = $q->fetch_assoc()) && !empty($r['denda_mulai_tgl'])) $c = $r['denda_mulai_tgl'];
+        }
+        return $c;
+    }
+}
+if (!function_exists('denda_aktif')) {
+    function denda_aktif($koneksi, $tgl)
+    {
+        $mulai = denda_mulai_tgl($koneksi);
+        return ($tgl !== '' && $mulai !== '' && $tgl < $mulai) ? false : true;
+    }
+}
 if (!function_exists('is_flexible_shift')) {
     // Deteksi shift fleksibel dua ejaan: Flexible (X) & Fleksibel/Fleksi (KS).
     // Seluruh kode yg tadinya cek 'FLEXI' saja gagal mengenali "Fleksibel".
@@ -941,6 +962,9 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
             if ($hasIncompleteMain) {
                 $p_tidak_lengkap = $gd_tidak_lengkap;
             }
+        }
+        if (!denda_aktif($koneksi, $tgl_real)) {
+            $p_telat = 0; $p_pulang = 0; $p_ist_awal = 0; $p_ist_telat = 0; $p_tidak_lengkap = 0;
         }
 
         // Determine Wage adjustment for total absence

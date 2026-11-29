@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../denda_helper.php';
 // 2026-10-26: Admin HR view-only di Realisasi (lihat boleh, ubah tidak).
 $is_admin_hr_ro = (strtolower($_SESSION['role'] ?? '') === 'admin hr');
 // 2026-10-30: Role OS (lihat saja, per-OS). Kelola untuk OS: filter baris, tanpa
@@ -949,6 +950,10 @@ function bulkSavePenalties($koneksi, $id_realisasi)
                                         $potIstirahatKeluarValue = (!$is_flexible && $isEarlyBreak) ? $globalDendaIstirahatKeluar : 0;
                                         $potIstirahatMasukValue = (!$is_flexible && $isLateBreak) ? $globalDendaIstirahatMasuk : 0;
                                         $potLainnyaValue = $data['r_potongan_lainnya'];
+                                    }
+                                    $tgl_baris_denda = !empty($data['tgl_realisasi_detail']) ? $data['tgl_realisasi_detail'] : ($data['tgl_realisasi'] ?? '');
+                                    if ($tgl_baris_denda !== '' && !denda_aktif($koneksi, $tgl_baris_denda)) {
+                                        $potTelatValue = 0; $potIstirahatKeluarValue = 0; $potIstirahatMasukValue = 0; $potPulangValue = 0; $potTidakLengkapValue = 0;
                                     }
 
                                     // Final wage calculation

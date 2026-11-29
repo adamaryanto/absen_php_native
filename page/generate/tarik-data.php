@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../denda_helper.php';
 
 set_time_limit(0); // unlimited — dipasang SEBELUM pull mesin supaya sync tidak putus
 ignore_user_abort(true);
@@ -1447,10 +1448,13 @@ if (isset($_POST['ganti_batal']) && !empty($_POST['ganti_tgl']) && isset($_POST[
 									if ($is_pengganti_tarik && $has_masuk && !empty($jam_schedule_pg) && $jam_schedule_pg !== '00:00:00') {
 									    $diff_masuk_pg = (intval((strtotime($masuk) - strtotime($jam_schedule_pg) + 86400) % 86400 / 60));
 									    if ($diff_masuk_pg > 720) $diff_masuk_pg -= 1440;
-									    if ($diff_masuk_pg > $tolMasukR) $p_telat = $globalDendaMasuk;
-									}
+									if ($diff_masuk_pg > $tolMasukR) $p_telat = $globalDendaMasuk;
+								}
+								if ($date !== '' && !denda_aktif($koneksi, $date)) {
+									$p_telat = 0; $p_pulang = 0; $p_ist_awal = 0; $p_ist_telat = 0; $p_tidak_lengkap = 0;
+								}
 
-									$key_lembur = $PIN . '_' . $date;
+								$key_lembur = $PIN . '_' . $date;
 									if (isset($custom_lembur[$key_lembur])) {
 										$final_lembur_jam = $custom_lembur[$key_lembur];
 								} else {

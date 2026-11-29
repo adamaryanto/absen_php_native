@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../denda_helper.php';
 // Auto-create lembur_jam column if not exists
 $checkLemburJamCol = $koneksi->query("SHOW COLUMNS FROM tb_realisasi_detail LIKE 'lembur_jam'");
 if ($checkLemburJamCol->num_rows == 0) {
@@ -302,6 +303,9 @@ if (isset($_GET['id'])) {
     $hasilpotongantelat = ($isLate) ? $globalDendaMasuk : 0;
     $hasilpotonganistirahatkeluar = ($isEarlyBreak) ? $globalDendaIstirahatKeluar : 0;
     $hasilpotonganistirahatmasuk = ($isLateBreak) ? $globalDendaIstirahatMasuk : 0;
+    if (!denda_aktif($koneksi, $datadetail['tgl_realisasi_detail'] ?? '')) {
+        $hasilpotongantelat = 0; $hasilpotonganistirahatkeluar = 0; $hasilpotonganistirahatmasuk = 0; $hasilpotonganpulang = 0; $hasilpotongantidaklengkap = 0;
+    }
 
     // Logic Status Kehadiran (Refined)
     $isTotalMissing = (!$has_masuk && !$has_keluar && !$has_ist_masuk && !$has_ist_keluar);
