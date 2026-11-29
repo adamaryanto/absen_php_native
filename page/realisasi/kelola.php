@@ -1000,7 +1000,9 @@ function bulkSavePenalties($koneksi, $id_realisasi)
                                     // sama sekali (semua jam kosong), upah tampil 0 — jangan
                                     // kelihatan seperti dia masuk & dibayar.
                                     $has_tap_pg = (!empty($data['ra_masuk']) && $data['ra_masuk'] !== '00:00:00')
-                                        || (!empty($data['ra_keluar']) && $data['ra_keluar'] !== '00:00:00');
+                                        || (!empty($data['ra_keluar']) && $data['ra_keluar'] !== '00:00:00')
+                                        || (!empty($data['ra_istirahat_masuk']) && $data['ra_istirahat_masuk'] !== '00:00:00')
+                                        || (!empty($data['ra_istirahat_keluar']) && $data['ra_istirahat_keluar'] !== '00:00:00');
                                     if ($is_replaced && $displayUpah == 0 && $has_tap_pg) {
                                         // Urutan: upah RKK posisi > upah baris pengganti
                                         // (yang dibayar beneran di baris Tambahan-nya) >
