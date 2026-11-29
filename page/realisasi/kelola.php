@@ -862,8 +862,9 @@ function bulkSavePenalties($koneksi, $id_realisasi)
                                     $isLateBreak = ($has_ist_masuk && !empty($data['r_istirahat_masuk']) && late_minutes($data['ra_istirahat_masuk'], $data['r_istirahat_masuk']) > $tol['ist_masuk']);
                                     $isEarlyBreak = ($has_ist_keluar && !empty($data['r_istirahat_keluar']) && early_minutes($data['ra_istirahat_keluar'], $data['r_istirahat_keluar']) > $tol['ist_keluar']);
 
-                                     $isTotalMissing = (!$has_masuk && !$has_keluar);
-                                     $hasIncompleteMain = ($has_masuk xor $has_keluar);
+                                      // Tap istirahat saja tetap dihitung hadir.
+                                      $isTotalMissing = (!$has_masuk && !$has_keluar && !$has_ist_masuk && !$has_ist_keluar);
+                                      $hasIncompleteMain = (($has_masuk xor $has_keluar) || (!$has_masuk && !$has_keluar && ($has_ist_masuk || $has_ist_keluar)));
                                       $shift_ket = $data['shift_ket'] ?? '';
                                       $is_flexible = is_flexible_shift($shift_ket);
                                       // 2026-11-25: baris digantikan tetap dihitung keterlambatannya.

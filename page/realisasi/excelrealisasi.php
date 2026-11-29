@@ -208,10 +208,10 @@ $r = 1;
 $x->cell($s1, $r, 1, 'REALISASI ABSENSI KARYAWAN HARI ' . $judul_hari . ' ' . $judul_tgl, $stT); $x->merge($s1, $r, 1, $r, 16); $r++;
 $x->cell($s1, $r, 1, 'JIKA NAMA YANG TERTERA DIABSEN TELAT LEBIH DARI 10 MENIT MAKA AKAN DIPOTONG RP 25.000', $stT); $x->merge($s1, $r, 1, $r, 16); $r++;
 $x->cell($s1, $r, 1, 'MASUK JAM 07:00 ISTIRAHAT JAM 11:50 MASUK JAM 10:00 ISTIRAHAT JAM 13:00.', $stT); $x->merge($s1, $r, 1, $r, 16); $r++;
-$hdrL = ['No','NAMA SESUAI KTP','PARAF PEKERJA','OS/DHK','GOLONGAN','POSISI','JAM KERJA','JAM MASUK','ISTIRAHAT','JAM PULANG'];
+$hdrL = ['No','NAMA SESUAI KTP','PARAF PEKERJA','OS/DHK','GOLONGAN','POSISI','JAM KERJA','JAM MASUK','ISTIRAHAT MASUK','JAM PULANG'];
 $hdrR = ['HASIL KERJA','UPAH','POTONGAN','LEMBUR','UPAH DIBAYAR'];
 if (empty($rows_per_grup)) {
-    $x->cell($s1, $r, 1, 'Belum ada karyawan yang tap mesin / tarik data pada tanggal ini — lihat sheet KARYAWAN TIDAK MASUK. Setelah tap + Tarik Data, export ulang untuk memunculkan data.', $stCB); $x->merge($s1, $r, 1, $r, 16); $r++;
+    $x->cell($s1, $r, 1, 'Belum ada karyawan yang tap mesin / tarik data pada tanggal ini â€” lihat sheet KARYAWAN TIDAK MASUK. Setelah tap + Tarik Data, export ulang untuk memunculkan data.', $stCB); $x->merge($s1, $r, 1, $r, 16); $r++;
 }
 foreach ($rows_per_grup as $nama_grup => $rows) {
     $x->cell($s1, $r, 1, $nama_grup, $stSEC); $x->merge($s1, $r, 1, $r, 16); $r++;
@@ -270,7 +270,7 @@ if ($tanggal_sql !== '') {
     while ($qtdr && ($rtdr = $qtdr->fetch_assoc())) $tdr_rows[] = $rtdr;
 }
 if (!empty($tdr_rows)) {
-    $x->cell($s1, $r, 1, 'TIDAK DALAM RENCANA (terdaftar, di luar rencana — tidak dijumlah)', $stSEC); $x->merge($s1, $r, 1, $r, 16); $r++;
+    $x->cell($s1, $r, 1, 'TIDAK DALAM RENCANA (terdaftar, di luar rencana â€” tidak dijumlah)', $stSEC); $x->merge($s1, $r, 1, $r, 16); $r++;
     foreach ($hdrL as $i => $h) $x->cell($s1, $r, $i + 1, $h, $stTH);
     $x->cell($s1, $r, 11, 'Detail Borongan', $stTH);
     foreach ($hdrR as $i => $h) $x->cell($s1, $r, 12 + $i, $h, $stTHG);
@@ -298,7 +298,7 @@ if (!empty($tdr_rows)) {
         $r++;
     }
 }
-// Total paten (angka, bukan rumus) — posisi persis contoh (kolom UPAH & UPAH DIBAYAR)
+// Total paten (angka, bukan rumus) â€” posisi persis contoh (kolom UPAH & UPAH DIBAYAR)
 $tot_upah = 0; $tot_dibayar = 0;
 foreach ($rows_per_grup as $gt) {
     foreach ($gt as $rr) {
@@ -312,7 +312,7 @@ $x->cell($s1, $r, 13, (int)round($tot_upah), $stCRB);
 $x->cell($s1, $r, 14, '', $stC); $x->cell($s1, $r, 15, '', $stC);
 $x->cell($s1, $r, 16, (int)round($tot_dibayar), $stCRB);
 $r++;
-// Nilai paten footer (angka, bukan rumus) — seperti file contoh
+// Nilai paten footer (angka, bukan rumus) â€” seperti file contoh
 $val_pabrik = $tot_dibayar;
 $val_bon_net = 0;
 foreach ($boneless_details as $bd0) {

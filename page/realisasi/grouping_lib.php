@@ -47,7 +47,7 @@ if (!function_exists('group_taps_by_pin_date')) {
                     $anchor_ts = strtotime($prev_date . ' ' . $anchor_str);
                     $curr_ts_dini = strtotime($rec_tgl . ' ' . $time);
                     $diff_dini = ($curr_ts_dini - $anchor_ts) / 3600;
-                    if ($diff_dini > 0 && $diff_dini <= 16) {
+                    if ($diff_dini > 0 && $diff_dini <= 15) {
                         $grouped[$prev_key]['pulang'] = $time;
                         $grouped[$prev_key]['raw_times'][] = ['time' => $time, 'status' => $Status, 'tgl' => $rec_tgl];
                         continue;
@@ -70,7 +70,7 @@ if (!function_exists('group_taps_by_pin_date')) {
                     $anchor_ts2 = strtotime($prev_date . ' ' . $anchor2);
                     $curr_ts2 = strtotime($rec_tgl . ' ' . $time);
                     $diff2 = ($curr_ts2 - $anchor_ts2) / 3600;
-                    if ($diff2 > 0 && $diff2 <= 16) {
+                    if ($diff2 > 0 && $diff2 <= 15) {
                         $grouped[$prev_key]['pulang'] = $time;
                         $grouped[$prev_key]['raw_times'][] = ['time' => $time, 'status' => $Status, 'tgl' => $rec_tgl];
                         continue;
@@ -81,7 +81,7 @@ if (!function_exists('group_taps_by_pin_date')) {
             // Merge 16 jam dari jam MASUK H-1 hanya untuk grup yang mulai sore/malam
             // (>=18:00). Kalau H-1 mulai pagi/siang, tap dini hari hari ini lebih
             // mungkin MASUK hari ini, bukan pulang H-1.
-            if (isset($grouped[$prev_key]) && !empty($grouped[$prev_key]['masuk'])
+            if (!$tap_cocok_jadwal_hari_ini && isset($grouped[$prev_key]) && !empty($grouped[$prev_key]['masuk'])
                 && (int)substr((string)$grouped[$prev_key]['masuk'], 0, 2) >= 18) {
                 $prev_masuk = $grouped[$prev_key]['masuk'];
                 $prev_pulang = $grouped[$prev_key]['pulang'] ?? '';
@@ -90,13 +90,13 @@ if (!function_exists('group_taps_by_pin_date')) {
                 $curr_timestamp = strtotime($rec_tgl . ' ' . $time);
                 $diff_hours = ($curr_timestamp - $in_timestamp) / 3600;
 
-                if ($diff_hours > 0 && $diff_hours <= 16) {
+                if ($diff_hours > 0 && $diff_hours <= 15) {
                     $is_valid_merge = false;
                     if (empty($prev_pulang)) {
                         $is_valid_merge = true;
                     } else {
                         $prev_pulang_diff = (strtotime($prev_date . ' ' . $prev_pulang) - $in_timestamp) / 3600;
-                        if ($prev_pulang_diff <= 16) $is_valid_merge = true;
+                        if ($prev_pulang_diff <= 15) $is_valid_merge = true;
                     }
 
                     if ($is_valid_merge) {
@@ -182,7 +182,7 @@ if (!function_exists('group_taps_by_pin_date')) {
             $in_ts = strtotime($date_k . ' ' . $grouped[$k]['masuk']);
             $out_ts = strtotime($next_date . ' ' . $next['pulang']);
             $diff = ($out_ts - $in_ts) / 3600;
-            if ($diff > 0 && $diff <= 16) {
+            if ($diff > 0 && $diff <= 15) {
                 $grouped[$k]['pulang'] = $next['pulang'];
                 $grouped[$k]['raw_times'] = array_merge($grouped[$k]['raw_times'], $next['raw_times']);
                 unset($grouped[$next_key]);
@@ -211,3 +211,4 @@ if (!function_exists('group_taps_by_pin_date')) {
         return $grouped;
     }
 }
+

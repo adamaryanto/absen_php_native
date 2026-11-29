@@ -1153,6 +1153,23 @@ if (isset($_POST['ganti_batal']) && !empty($_POST['ganti_tgl']) && isset($_POST[
 								}
 								unset($row);
 
+								// 2026-11-28: grup yang tap masuknya di H-1 dan menjelang shift
+								// tanggal Realisasi (mis. 23:55 untuk shift 02:00) ditampilkan
+								// di tanggal Realisasi itu, bukan hilang kena filter H-1.
+								foreach ($grouped as $gkf => &$grf) {
+								    if (empty($grf['masuk']) || empty($grf['date'])) continue;
+								    $dkf = $grf['date'];
+								    if ($dkf >= $TanggalAwal) continue;
+								    $next_df = date('Y-m-d', strtotime($dkf . ' +1 day'));
+								    if ($next_df < $TanggalAwal || $next_df > $TanggalAkhir) continue;
+								    $rk_f = $rosterMap[$next_df . '|' . trim((string)($grf['pin'] ?? ''))] ?? null;
+								    if (empty($rk_f['jam_masuk'])) continue;
+								    $msk_f = strtotime($dkf . ' ' . $grf['masuk']);
+								    $jsk_f = strtotime($next_df . ' ' . $rk_f['jam_masuk']);
+								    if ($jsk_f >= $msk_f && ($jsk_f - $msk_f) <= 3 * 3600) $grf['date'] = $next_df;
+								}
+								unset($grf);
+
 								// Saring tampilan sesuai rentang tanggal (H-1 hanya untuk merge shift malam, jangan tampil).
 								foreach ($grouped as $gkf => $grf) {
 									$dkf = $grf['date'] ?? '';

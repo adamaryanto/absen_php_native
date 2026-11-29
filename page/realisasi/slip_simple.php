@@ -185,6 +185,7 @@ if ($ins_bulanan > 0 && !empty($ttgl1)) {
                             <th class="py-3 px-3 text-[11px] font-bold uppercase">Tanggal</th>
                             <th class="py-3 px-3 text-[11px] font-bold uppercase">Upah Pokok</th>
                             <th class="py-3 px-3 text-[11px] font-bold uppercase">Masuk/Pulang</th>
+                            <th class="py-3 px-3 text-[11px] font-bold uppercase">Istirahat Masuk</th>
                             <th class="py-3 px-3 text-[11px] font-bold uppercase">Pot. Telat</th>
                             <th class="py-3 px-3 text-[11px] font-bold uppercase">Pot. Istirahat</th>
                             <th class="py-3 px-3 text-[11px] font-bold uppercase">Pot. Pulang</th>
@@ -196,7 +197,7 @@ if ($ins_bulanan > 0 && !empty($ttgl1)) {
                     </thead>
                     <tbody class="divide-y">
                         <?php if(empty($rows_real)): ?>
-                        <tr><td colspan="10" class="py-4 text-center text-gray-400 text-sm">Tidak ada data Realisasi di periode ini — coba ganti tanggal</td></tr>
+                        <tr><td colspan="11" class="py-4 text-center text-gray-400 text-sm">Tidak ada data Realisasi di periode ini — coba ganti tanggal</td></tr>
                         <?php else: foreach($rows_real as $row):
                             // 2026-11-13: lembur tampil = jam × tarif EFEKTIF MASTER terkini.
                             $row['lembur'] = lembur_display_rp($koneksi, $row);
@@ -212,10 +213,10 @@ if ($ins_bulanan > 0 && !empty($ttgl1)) {
 $isLate = ((!$is_flexible || $id_pengganti_slip > 0) && !empty($row['ra_masuk']) && $row['ra_masuk'] != '00:00:00' && !empty($row['jam_masuk']) && $row['jam_masuk'] != '00:00:00' && strtotime($row['ra_masuk']) > strtotime($row['jam_masuk']));
                             $isLateBreak = (!$is_flexible && !empty($row['ra_istirahat_masuk']) && $row['ra_istirahat_masuk'] != '00:00:00' && !empty($row['istirahat_masuk']) && $row['istirahat_masuk'] != '00:00:00' && strtotime($row['ra_istirahat_masuk']) > strtotime($row['istirahat_masuk']));
                             $isEarlyOut = (!$is_flexible && !empty($row['ra_keluar']) && $row['ra_keluar'] != '00:00:00' && !empty($row['jam_keluar']) && $row['jam_keluar'] != '00:00:00' && strtotime($row['ra_keluar']) < strtotime($row['jam_keluar']));
-                            $hasIncompleteMain = (
-                                (!empty($row['ra_masuk']) && $row['ra_masuk'] != '00:00:00' && (empty($row['ra_keluar']) || $row['ra_keluar'] == '00:00:00')) ||
-                                ((empty($row['ra_masuk']) || $row['ra_masuk'] == '00:00:00') && !empty($row['ra_keluar']) && $row['ra_keluar'] != '00:00:00')
-                            );
+                            $ada_masuk = !empty($row['ra_masuk']) && $row['ra_masuk'] != '00:00:00';
+                            $ada_keluar = !empty($row['ra_keluar']) && $row['ra_keluar'] != '00:00:00';
+                            $ada_ist = (!empty($row['ra_istirahat_masuk']) && $row['ra_istirahat_masuk'] != '00:00:00') || (!empty($row['ra_istirahat_keluar']) && $row['ra_istirahat_keluar'] != '00:00:00');
+                            $hasIncompleteMain = (($ada_masuk xor $ada_keluar) || (!$ada_masuk && !$ada_keluar && $ada_ist));
                             // 2026-11-10: Denda tidak lengkap TIDAK lagi menghitung istirahat.
                             $hasIncompleteBreak = false;
                             $isEarlyBreak = (!$is_flexible && !empty($row['ra_istirahat_keluar']) && $row['ra_istirahat_keluar'] != '00:00:00' && !empty($row['istirahat_keluar']) && $row['istirahat_keluar'] != '00:00:00' && strtotime($row['ra_istirahat_keluar']) < strtotime($row['istirahat_keluar']));
@@ -238,13 +239,15 @@ $isLate = ((!$is_flexible || $id_pengganti_slip > 0) && !empty($row['ra_masuk'])
                                 $row['r_potongan_lainnya'] = 0;
                             }
                             $total = ($row['r_upah'] + $row['lembur']) - ($potTelatValue + $potIstirahatValue + $potPulangValue + $potTidakLengkapValue + $row['r_potongan_lainnya']);
-                            $jamMasuk = (!empty($row['ra_masuk']) && $row['ra_masuk'] != '00:00:00') ? substr($row['ra_masuk'], 0, 5) : '-';
-                            $jamPulang = (!empty($row['ra_keluar']) && $row['ra_keluar'] != '00:00:00') ? substr($row['ra_keluar'], 0, 5) : '-';
-                        ?>
+                             $jamMasuk = (!empty($row['ra_masuk']) && $row['ra_masuk'] != '00:00:00') ? substr($row['ra_masuk'], 0, 5) : '-';
+                             $jamPulang = (!empty($row['ra_keluar']) && $row['ra_keluar'] != '00:00:00') ? substr($row['ra_keluar'], 0, 5) : '-';
+                             $jamSlot = $jamMasuk . ' - ' . $jamPulang;
+                         ?>
                         <tr>
                             <td class="py-3 px-3 text-sm font-bold"><?= date('d/m/Y',strtotime($row['realisasi_tgl'] ?? $row['tgl_realisasi_detail'])) ?></td>
                             <td class="py-3 px-3 text-sm"><?= rupiah($row['r_upah']) ?></td>
-                            <td class="py-3 px-3 text-sm"><span class="bg-gray-100 px-2 py-1 rounded text-xs font-bold"><?= $jamMasuk.' - '.$jamPulang ?></span></td>
+                             <td class="py-3 px-3 text-sm"><span class="bg-gray-100 px-2 py-1 rounded text-xs font-bold"><?= $jamSlot ?></span></td>
+                            <td class="py-3 px-3 text-sm text-gray-600"><?= (!empty($row['ra_istirahat_masuk']) && $row['ra_istirahat_masuk'] != '00:00:00') ? substr($row['ra_istirahat_masuk'], 0, 5) : '-' ?></td>
                             <td class="py-3 px-3 text-sm font-bold text-rose-600"><?= rupiah($potTelatValue) ?></td>
                             <td class="py-3 px-3 text-sm font-bold text-rose-600"><?= rupiah($potIstirahatValue) ?></td>
                             <td class="py-3 px-3 text-sm font-bold text-rose-600"><?= rupiah($potPulangValue) ?></td>

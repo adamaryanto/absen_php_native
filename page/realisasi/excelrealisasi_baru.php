@@ -181,8 +181,8 @@ while ($qdgx && ($drowx = $qdgx->fetch_assoc())) {
     if (!isset($map_digantikan_os_id_ex[$drowx['rkkd']]) && (int)($drowx['os_pg_id'] ?? 0) > 0) $map_digantikan_os_id_ex[$drowx['rkkd']] = (int)$drowx['os_pg_id'];
 }
 while ($tampil && ($r = $tampil->fetch_assoc())) {
-    // 2026-10-27: Baris tanpa nama dilewati (sama seperti Kelola) — mis. sisa
-    // baris yang namanya hilang setelah hapus — supaya tidak jadi baris kosong
+    // 2026-10-27: Baris tanpa nama dilewati (sama seperti Kelola) â€” mis. sisa
+    // baris yang namanya hilang setelah hapus â€” supaya tidak jadi baris kosong
     // di Excel; baris bawah naik dan nomor urut tetap rapat.
     if (trim((string)($r['nama_karyawan'] ?? '')) === '') continue;
     // Sheet REALISASI tampil semua baris persis halaman kelola (tidak difilter);
@@ -199,15 +199,15 @@ while ($tampil && ($r = $tampil->fetch_assoc())) {
     $isEarlyBreak_x = ($has_ist_keluar_x && !empty($r['r_istirahat_keluar']) && early_minutes($r['ra_istirahat_keluar'], $r['r_istirahat_keluar']) > $tol_x['ist_keluar']);
     $isTotalMissing_x = (!$has_masuk_x && !$has_keluar_x);
     $is_flexible_x = is_flexible_shift($r['shift_ket'] ?? '');
-    // 2026-11-11: Baris digantikan = FLEXIBLE (sama kayak Kelola) — tap pengganti jangan didenda.
+    // 2026-11-11: Baris digantikan = FLEXIBLE (sama kayak Kelola) â€” tap pengganti jangan didenda.
     if ((int)($r['id_pengganti'] ?? 0) > 0) $is_flexible_x = true;
     $isRestExp_x = (!$is_flexible_x && !empty($r['r_istirahat_keluar']) && $r['r_istirahat_keluar'] != '00:00:00');
     if (($r['status_realisasi_detail'] ?? 1) == 0) {
-        // Draft (belum sync): semua potongan 0 kecuali lainnya â€” persis kelola
+        // Draft (belum sync): semua potongan 0 kecuali lainnya Ã¢â‚¬â€ persis kelola
         $pot = (int)($r['r_potongan_lainnya'] ?? 0);
     } else {
         $pot = (int)($r['r_potongan_lainnya'] ?? 0);
-        // Flexi murni: bebas semua denda waktu â€” persis kelola
+        // Flexi murni: bebas semua denda waktu Ã¢â‚¬â€ persis kelola
         if (!$is_flexible_x) {
         if ($isLate_x) $pot += $gDendaMasuk;
         if ($isEarlyBreak_x) $pot += $gDendaIstKeluar;
@@ -223,10 +223,10 @@ while ($tampil && ($r = $tampil->fetch_assoc())) {
     if (($r['r_status'] ?? '') == 'Tidak Hadir') {
         $upah = 0; $lembur = 0;
         // 2026-11-11: Denda tidak lengkap (absen utama tidak lengkap) tetap
-        // berlaku walau r_status Tidak Hadir (baris digantikan) — ARMAN 07/11.
+        // berlaku walau r_status Tidak Hadir (baris digantikan) â€” ARMAN 07/11.
         $pot = (!$isTotalMissing_x && ($has_masuk_x xor $has_keluar_x)) ? $gDendaTdkLengkap : 0;
     }
-    // 2026-11-11: Upah TAMPILAN baris digantikan (sama kayak Kelola) — dipakai sel
+    // 2026-11-11: Upah TAMPILAN baris digantikan (sama kayak Kelola) â€” dipakai sel
     // Upah/Dibayar saja; $upah (untuk total) tetap 0 supaya tidak dobel hitung.
     $is_repl_x = ((int)($r['id_pengganti'] ?? 0) > 0);
     $has_tap_x = ($has_masuk_x || $has_keluar_x);
@@ -289,7 +289,7 @@ while ($tampil && ($r = $tampil->fetch_assoc())) {
     $r['_upah'] = $upah;
     $r['_lembur'] = $lembur;
     // 2026-11-17: total baris pakai NILAI SIMPANAN (sama persis kayak Rekap rekap_os),
-    // bukan potongan live / lembur_display_rp — itu yang bikin Excel vs Rekap beda
+    // bukan potongan live / lembur_display_rp â€” itu yang bikin Excel vs Rekap beda
     // walau baris & rumus sudah sama. _dibayar_display & kolom tetap live (persis Kelola);
     // yang dijumlah ke total adalah _dibayar_total ini.
     $_upah_s = (float)($r['r_upah'] ?? 0);
@@ -393,7 +393,7 @@ $stW = $x->style(['sz' => 18, 'fill' => 'FFFFFF', 'border' => true, 'wrap' => tr
 $stCCRed = $x->style(['sz' => 18, 'align' => 'center', 'color' => 'FFFFFF', 'fill' => 'FF0000', 'border' => true]);
 $stCCYellow = $x->style(['sz' => 18, 'align' => 'center', 'fill' => 'FFFF00', 'border' => true]);
 
-$hdrL = ['No','NAMA SESUAI KTP','PARAF PEKERJA','OS/DHK','GOLONGAN','POSISI','JAM KERJA','JAM MASUK','ISTIRAHAT','JAM PULANG'];
+$hdrL = ['No','NAMA SESUAI KTP','PARAF PEKERJA','OS/DHK','GOLONGAN','POSISI','JAM KERJA','JAM MASUK','ISTIRAHAT MASUK','JAM PULANG'];
 $hdrR = ['HASIL KERJA','UPAH','POTONGAN','LEMBUR','UPAH DIBAYAR'];
 if (!$only_tdr) {
 // ---------- SHEET 1: REALISASI (kolom sama kayak halaman kelola + Detail Borongan) ----------
@@ -403,7 +403,7 @@ $x->cell($s1, $r, 1, 'REALISASI ABSENSI KARYAWAN HARI ' . $judul_hari . ' ' . $j
 $x->cell($s1, $r, 1, 'JIKA NAMA YANG TERTERA DIABSEN TELAT LEBIH DARI 10 MENIT MAKA AKAN DIPOTONG RP 25.000', $stT); $x->merge($s1, $r, 1, $r, 16); $r++;
 $x->cell($s1, $r, 1, 'MASUK JAM 07:00 ISTIRAHAT JAM 11:50 MASUK JAM 10:00 ISTIRAHAT JAM 13:00.', $stT); $x->merge($s1, $r, 1, $r, 16); $r++;
 if (empty($rows_per_grup)) {
-    $x->cell($s1, $r, 1, 'Belum ada karyawan yang tap mesin / tarik data pada tanggal ini â€” lihat sheet KARYAWAN TIDAK MASUK. Setelah tap + Tarik Data, export ulang untuk memunculkan data.', $stCB); $x->merge($s1, $r, 1, $r, 16); $r++;
+    $x->cell($s1, $r, 1, 'Belum ada karyawan yang tap mesin / tarik data pada tanggal ini Ã¢â‚¬â€ lihat sheet KARYAWAN TIDAK MASUK. Setelah tap + Tarik Data, export ulang untuk memunculkan data.', $stCB); $x->merge($s1, $r, 1, $r, 16); $r++;
 }
 foreach ($rows_per_grup as $nama_grup => $rows) {
     if (empty($rows)) continue; // grup yang sudah tidak punya baris (mis. semua barisnya dihapus) tidak ditulis headernya
@@ -434,11 +434,11 @@ foreach ($rows_per_grup as $nama_grup => $rows) {
         $bor_detail = implode(', ', $parts);
         // 2026-11-12 (case 1, sama kayak Kelola): kolom OS/DHK baris digantikan ikut
         // OS PENGGANTI (OS baru), bukan OS karyawan asli.
-        // 2026-11-17 (TANPA_BOCOR): di role OS JANGAN ikut OS pengganti — kolom OS
+        // 2026-11-17 (TANPA_BOCOR): di role OS JANGAN ikut OS pengganti â€” kolom OS
         // harus tetap OS karyawan baris ini.
         if (!os_is_os() && !empty($data['pengganti_nama']) && !empty($data['os_pengganti_lbl'])) $data['label_os'] = $data['os_pengganti_lbl'];
         // 2026-11-17 (TANPA_BOCOR): di role OS, jangan tampilkan nama pengganti kalau
-        // penggantinya dari OS lain — cukup "(Digantikan)" tanpa nama.
+        // penggantinya dari OS lain â€” cukup "(Digantikan)" tanpa nama.
         $_sembunyi_pg_x = os_is_os() && !empty($data['pengganti_nama']) && (int)($data['os_pengganti'] ?? 0) > 0 && (int)($data['os_pengganti'] ?? 0) !== $os_id_ex;
         $nama = strtoupper($data['nama_karyawan'] ?? '') . (!empty($data['pengganti_nama']) ? ' (Digantikan oleh' . ($_sembunyi_pg_x ? '' : ' ' . $data['pengganti_nama']) . ')' : '');
         // Warna sel absen (pakai flag yg sama dgn potongan di atas: merah & potongan selalu cocok)
@@ -465,20 +465,20 @@ foreach ($rows_per_grup as $nama_grup => $rows) {
     }
     if (strtoupper(trim((string)$nama_grup)) === 'KARYAWAN TAMBAHAN') $r++; // margin bawah tabel karyawan tambahan
 }
-// Total paten (angka, bukan rumus) â€” posisi persis contoh (kolom UPAH & UPAH DIBAYAR)
+// Total paten (angka, bukan rumus) Ã¢â‚¬â€ posisi persis contoh (kolom UPAH & UPAH DIBAYAR)
 // 2026-11-17 (BALANCE5): total utama dihitung LANGSUNG dari DB (bukan dari baris
-// tampil) — supaya baris apapun yang ke-skip dari tampilan (nama kosong, TDR, dsb)
+// tampil) â€” supaya baris apapun yang ke-skip dari tampilan (nama kosong, TDR, dsb)
 // tetap kehitung, persis kayak Rekap & probe (05/11: 23.337.443). Rumus simpanan sama
 // kayak rekap_os; dedupe MIN id per orang sama kayak keep_ids.
 $__norm5 = "GREATEST(IFNULL(d.r_upah,0)+IFNULL(d.lembur,0) - IF(IFNULL(d.r_upah,0) = 0, 0, (IFNULL(d.r_potongan_telat,0)+IFNULL(d.r_potongan_istirahat_awal,0)+IFNULL(d.r_potongan_istirahat_telat,0)+IFNULL(d.r_potongan_pulang,0)+IFNULL(d.r_potongan_tidak_lengkap,0)+IFNULL(d.r_potongan_lainnya,0))), 0)";
 $__bor5 = "GREATEST(IFNULL(bt.total_bor,0)-IFNULL(d.r_potongan_telat,0)-IFNULL(d.r_potongan_pulang,0), 0)";
 $__dedup5 = "d.id_realisasi_detail IN (SELECT MIN(id_realisasi_detail) FROM tb_realisasi_detail WHERE id_realisasi = '$id' GROUP BY IF(id_karyawan = 0, CONCAT('M:', IFNULL(nama_karyawan_manual, '')), CONCAT('K:', id_karyawan)))";
 // BALANCE6 (2026-11-17): total_bor dijumlah per ORANG (semua baris orang itu di Realisasi ini),
- // bukan cuma baris MIN-id — borongan jangan hilang kalau nempel di baris bukan-MIN
+ // bukan cuma baris MIN-id â€” borongan jangan hilang kalau nempel di baris bukan-MIN
  // (mis. baris Realisasi 69 vs baris Realisasi 68 yang salah tanggal).
 $__btjoin5 = "LEFT JOIN (SELECT IF(d2.id_karyawan = 0, CONCAT('M:', IFNULL(d2.nama_karyawan_manual, '')), CONCAT('K:', d2.id_karyawan)) AS person_key, SUM(ROUND(b.qty * b.tarif)) AS total_bor FROM tb_realisasi_borongan b JOIN tb_realisasi_detail d2 ON d2.id_realisasi_detail = b.id_realisasi_detail WHERE d2.id_realisasi = '$id' GROUP BY person_key) bt ON bt.person_key = IF(d.id_karyawan = 0, CONCAT('M:', IFNULL(d.nama_karyawan_manual, '')), CONCAT('K:', d.id_karyawan))";
 $tot_upah = 0; $tot_dibayar = 0;
-// 2026-11-17 (TANPA_BOCOR): di role OS, total utama HANYA OS sendiri — jangan bocor
+// 2026-11-17 (TANPA_BOCOR): di role OS, total utama HANYA OS sendiri â€” jangan bocor
 // grand total semua OS ke OS. (Sebelumnya query ini tanpa filter OS, jadi
 // $tot_dibayar / GRAND TOTAL / Biaya Pabrik menampilkan total SEMUA OS ke OS.)
 $__osjoin5 = os_is_os() ? " LEFT JOIN ms_karyawan k5 ON k5.id_karyawan = d.id_karyawan" : "";
@@ -642,7 +642,7 @@ $rR_end = $rR - 1; // baris terakhir DENGAN MESIN BONLES
 } else { $rR = $rTop; $rR_end = $rTop; } // OS: blok bonless dilewat, posisi footer kiri tetap jalan
 
 // --- KIRI atas: rekap biaya pabrik (posisi ditukar ke atas) ---
-// 2026-11-17 (TANPA_BOCOR): blok ini DISEMBUNYIKAN untuk role OS — "Biaya N mobil"
+// 2026-11-17 (TANPA_BOCOR): blok ini DISEMBUNYIKAN untuk role OS â€” "Biaya N mobil"
 // (= total upah SEMUA OS) dan "Biaya permobil" (= grand total / jumlah truck) adalah
 // data tingkat pabrik, bukan data OS. Sama kayak blok bonless kanan yang sudah
 // disembunyikan untuk OS. OS hanya lihat rekap outsourcing OS-nya sendiri di bawah.

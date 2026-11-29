@@ -120,7 +120,7 @@ if (isset($_GET['id'])) {
     // 2026-10-30: Role OS (lihat saja, per-OS). Baris ini harus milik OS login,
     // kalau tidak, tolak (mencegah OS menebak id_detail OS lain).
     // 2026-11-17 (TANPA_BOCOR, koreksi case 1): baris HANYA boleh dibuka OS karyawan
-    // aslinya. OS PENGGANTI TIDAK boleh buka Detail baris digantikan — itu BOCOR
+    // aslinya. OS PENGGANTI TIDAK boleh buka Detail baris digantikan â€” itu BOCOR
     // (OS lain lihat tap/jam/detail orang OS lain lewat URL langsung). Pengganti
     // lihat datanya lewat Detail baris Tambahan-nya sendiri di OS-nya.
     if (os_is_os()) {
@@ -155,7 +155,7 @@ if (isset($_GET['id'])) {
     // diabaikan di server, jadi tidak bisa ditembus lewat POST langsung).
     $is_admin_hr_ro = (strtolower($_SESSION['role'] ?? '') === 'admin hr');
     $is_os_ro = os_is_os();
-    // 2026-11-12 (case 1): Ganti Karyawan DIMATIKAN untuk role OS — ganti/batal
+    // 2026-11-12 (case 1): Ganti Karyawan DIMATIKAN untuk role OS â€” ganti/batal
     // pengganti hanya boleh admin/internal. Dropdown Ganti di-disable di form dan
     // tombol Simpan OS dihapus; server menolak POST Ganti dari OS (handler di bawah).
     // Field lain tetap disabled via $detail_ro, dropdown Bagian/Posisi tetap
@@ -272,11 +272,13 @@ if (isset($_GET['id'])) {
     if ((int)($datadetail['id_pengganti'] ?? 0) > 0) $is_flexible = true;
     // Flexi murni = bebas jam (tanpa target & tanpa denda waktu); lembur manual saja.
 
-    $isTotalMissing = (!$has_masuk && !$has_keluar);
-    $hasIncompleteMain = ($has_masuk XOR $has_keluar);
+    // Tap istirahat saja tetap dihitung hadir. Denda tidak lengkap HANYA untuk
+    // absen utama (masuk/pulang); istirahat tidak memenuhi kehadiran.
+    $isTotalMissing = (!$has_masuk && !$has_keluar && !$has_ist_masuk && !$has_ist_keluar);
+    $hasIncompleteMain = (($has_masuk XOR $has_keluar) || (!$has_masuk && !$has_keluar && ($has_ist_masuk || $has_ist_keluar)));
     
     if ($is_flexible) {
-        // Flexi murni: bebas jam masuk/pulang/istirahat — tanpa denda waktu
+        // Flexi murni: bebas jam masuk/pulang/istirahat â€” tanpa denda waktu
         $isLate = false;
         $isLateBreak = false;
         $isEarlyBreak = false;
@@ -302,7 +304,7 @@ if (isset($_GET['id'])) {
     $hasilpotonganistirahatmasuk = ($isLateBreak) ? $globalDendaIstirahatMasuk : 0;
 
     // Logic Status Kehadiran (Refined)
-    $isTotalMissing = (empty($jamMasukRealisasi) || $jamMasukRealisasi == '00:00:00') && (empty($jamKeluarRealisasi) || $jamKeluarRealisasi == '00:00:00');
+    $isTotalMissing = (!$has_masuk && !$has_keluar && !$has_ist_masuk && !$has_ist_keluar);
     $attendanceStatus = 'HADIR';
     $statusBadgeClass = 'bg-green-100 text-green-800';
 
@@ -334,7 +336,7 @@ if (isset($_GET['id'])) {
     // Logika Lembur: manual / tersimpan (flexi murni tanpa target jam otomatis)
     $lembur_jam_val = isset($datadetail['lembur_jam']) ? (float)$datadetail['lembur_jam'] : 0;
     // 2026-11-11: Tampilan lembur pakai tarif per menit dibulatkan KE ATAS (83,4),
-    // sama seperti sync_lib & tarik-data — JANGAN pakai jam x tarif persis (1,05 x
+    // sama seperti sync_lib & tarik-data â€” JANGAN pakai jam x tarif persis (1,05 x
     // 5000 = 5250, SALAH). 1,05 jam = 63 menit x 83,4 = Rp 5.254.
     $lemburPerMenitTampil = ceil($globalLemburPerJam / 60 * 10) / 10;
     $lemburPokokTampil = ($lembur_jam_val > 0) ? ($lembur_jam_val * 60 * $lemburPerMenitTampil) : (float)($datadetail['lembur'] ?? 0);
@@ -348,9 +350,9 @@ if (isset($_GET['id'])) {
         $hasilpotongantidaklengkap = 0;
     }
 
-    // 2026-11-13 (borongan): baris borongan ikut total borongan, bukan gaji pokok —
+    // 2026-11-13 (borongan): baris borongan ikut total borongan, bukan gaji pokok â€”
     // sama seperti Kelola. Upah = total rincian borongan, lembur = 0.
-    // 2026-11-13 (revisi): denda telat & pulang awal TETAP kena buat borongan (Reza) —
+    // 2026-11-13 (revisi): denda telat & pulang awal TETAP kena buat borongan (Reza) â€”
     // jadi hanya denda istirahat/tidak lengkap yang di-nol-kan di sini.
     // (Ditaruh SEBELUM sembunyi lintas OS di bawah, supaya sembunyi itu tetap menang.)
     if ($bor_total_detail > 0 && (int)($datadetail['status_realisasi_detail'] ?? 0) !== 1) {
@@ -362,11 +364,11 @@ if (isset($_GET['id'])) {
         $hasilpotongantidaklengkap = 0;
     }
 
-    // 2026-11-12 (case 1, ganti lintas OS — RAHASIA): login OS yang membuka Detail
-    // baris digantikan yang penggantinya dari OS lain — SEMBUNYIKAN seluruh nominal
+    // 2026-11-12 (case 1, ganti lintas OS â€” RAHASIA): login OS yang membuka Detail
+    // baris digantikan yang penggantinya dari OS lain â€” SEMBUNYIKAN seluruh nominal
     // upah (pokok, lembur, potongan, total). Upah itu jatah OS pengganti, bukan OS
     // yang digantikan; yang digantikan hanya boleh lihat status + jam. Admin/
-    // internal tetap lihat nominal seperti biasa. Ini tampilan saja — nilai
+    // internal tetap lihat nominal seperti biasa. Ini tampilan saja â€” nilai
     // tersimpan tidak diubah, dan role OS tidak bisa Simpan apa-apa di Detail
     // (Ganti Karyawan dimatikan untuk OS, 2026-11-12).
     $os_pg_detail = 0;
@@ -538,7 +540,7 @@ if (!function_exists('rupiah')) {
                 </div>
                 <div class="row">
                     <div class="form-group col-md-6">
-                        <label>GANTI KARYAWAN <span class="text-muted">(nama tetap — tercatat "Digantikan oleh ...", ikut tersimpan saat Simpan)</span><?php if ($is_os_ro): ?> <span class="text-danger">(dinonaktifkan untuk role OS — hubungi admin)</span><?php endif; ?></label>
+                        <label>GANTI KARYAWAN <span class="text-muted">(nama tetap â€” tercatat "Digantikan oleh ...", ikut tersimpan saat Simpan)</span><?php if ($is_os_ro): ?> <span class="text-danger">(dinonaktifkan untuk role OS â€” hubungi admin)</span><?php endif; ?></label>
                         <input type="text" id="tukar_search" class="form-control mb-2" placeholder="Ketik untuk cari karyawan..." autocomplete="off"<?= $is_os_ro ? ' disabled' : '' ?>>
                         <select name="tukar_id_karyawan" id="tukar_select" class="form-control"<?= $is_os_ro ? ' disabled' : '' ?>>
                             <!-- 2026-10-26: "Tidak Ganti" kini opsi nyata bernilai 0 (bukan cuma
@@ -551,7 +553,7 @@ if (!function_exists('rupiah')) {
                             $tukar_owner = (int)($datadetail['id_karyawan'] ?? 0);
                             // Semua karyawan aktif tampil; yang sudah masuk rencana dikunci (disabled),
                             // hanya yang belum masuk rencana yang bisa dipilih jadi pengganti.
-                            // PENGECUALIAN: karyawan asli baris ini TIDAK dikunci — memilih namanya
+                            // PENGECUALIAN: karyawan asli baris ini TIDAK dikunci â€” memilih namanya
                             // artinya pembatalan pengganti (kembali ke karyawan asli), bukan error lagi.
                             $tukar_in = [];
                             $q_in = $koneksi->query("SELECT DISTINCT id_karyawan FROM tb_realisasi_detail WHERE id_realisasi = '" . (int)$dataidrealisasi . "' AND id_karyawan <> 0");
@@ -560,8 +562,8 @@ if (!function_exists('rupiah')) {
                             while ($q_tukar && ($tk = $q_tukar->fetch_assoc())) {
                                 $tid = (int)$tk['id_karyawan'];
                                 $locked = ($tid !== $tukar_cur && $tid !== $tukar_owner && isset($tukar_in[$tid]));
-                                $suffix = $locked ? ' (sudah di rencana)' : (($tid === $tukar_owner && $tukar_cur > 0) ? ' (karyawan asli — pilih untuk pembatalan pengganti)' : '');
-                                $lbl = $tk['nama_karyawan'] . ' — ' . ($tk['os'] ?: '-') . $suffix;
+                                $suffix = $locked ? ' (sudah di rencana)' : (($tid === $tukar_owner && $tukar_cur > 0) ? ' (karyawan asli â€” pilih untuk pembatalan pengganti)' : '');
+                                $lbl = $tk['nama_karyawan'] . ' â€” ' . ($tk['os'] ?: '-') . $suffix;
                                 echo "<option value=\"$tid\"" . ($tid === $tukar_cur ? ' selected' : '') . ($locked ? ' disabled' : '') . ">" . htmlspecialchars($lbl) . "</option>";
                             }
                             ?>
@@ -611,7 +613,7 @@ if (!function_exists('rupiah')) {
                 </div>
 
                 <div class="row">
-                    <div class="form-group col-md-2"> <label>UPAH (POKOK)</label> <input type="number" name="tupah" value="<?= $upahPokokTampil ?>" class="form-control" min="0" onfocus="this.select()" title="Bisa diedit manual di sini — nilai ini yang disimpan (ubah upah hanya di Detail, bukan di Kelola)"> <input type="hidden" name="tupah_manual" value="0"> </div>
+                    <div class="form-group col-md-2"> <label>UPAH (POKOK)</label> <input type="number" name="tupah" value="<?= $upahPokokTampil ?>" class="form-control" min="0" onfocus="this.select()" title="Bisa diedit manual di sini â€” nilai ini yang disimpan (ubah upah hanya di Detail, bukan di Kelola)"> <input type="hidden" name="tupah_manual" value="0"> </div>
                     <div class="form-group col-md-2"> <label>POT. TELAT</label> <input type="number" name="tpottelat" value="<?= $hasilpotongantelat ?>" class="form-control" readonly style="background: #f9fafb;"> </div>
                     <div class="form-group col-md-2"> <label>POT. IST (AWAL)</label> <input type="number" name="tpotistirahatkeluar" value="<?= $hasilpotonganistirahatkeluar ?>" class="form-control" readonly style="background: #f9fafb;"> </div>
                     <div class="form-group col-md-2"> <label>POT. IST (TELAT)</label> <input type="number" name="tpotistirahatmasuk" value="<?= $hasilpotonganistirahatmasuk ?>" class="form-control" readonly style="background: #f9fafb;"> </div>
@@ -697,7 +699,7 @@ if (isset($_POST['simpan'])) {
         } elseif ($tukar_cur_os > 0) {
             $tupah_os = 0;
         } else {
-            $is_total_missing_os = (empty($datadetail['ra_masuk']) || $datadetail['ra_masuk'] == '00:00:00') && (empty($datadetail['ra_keluar']) || $datadetail['ra_keluar'] == '00:00:00');
+            $is_total_missing_os = (empty($datadetail['ra_masuk']) || $datadetail['ra_masuk'] == '00:00:00') && (empty($datadetail['ra_keluar']) || $datadetail['ra_keluar'] == '00:00:00') && (empty($datadetail['ra_istirahat_masuk']) || $datadetail['ra_istirahat_masuk'] == '00:00:00') && (empty($datadetail['ra_istirahat_keluar']) || $datadetail['ra_istirahat_keluar'] == '00:00:00');
             if ($is_total_missing_os) {
                 // 2026-11-21: jangan paksa 0 kalau admin tidak mengetik upah.
                 // Tap bisa saja belum ketarik; simpan nilai yang ada supaya
@@ -723,7 +725,7 @@ if (isset($_POST['simpan'])) {
     // Admin HR: Simpan menyimpan Ganti Karyawan + Bagian/Posisi + UPAH POKOK
     // (2026-10-26; upah ditambah 2026-11-20 UPAH_SEMUA_ROLE).
     // Field lain (shift, jam, potongan, lembur, hasil kerja) SENGAJA diabaikan
-    // di sini, walau POST dikirim langsung — jadi tidak bisa ditembus untuk mengubah
+    // di sini, walau POST dikirim langsung â€” jadi tidak bisa ditembus untuk mengubah
     // field lain. Bagian/Posisi kini enabled di form untuk Admin HR, jadi nilainya
     // ikut terkirim dan disimpan per baris (sama seperti handler lengkap, termasuk
     // "+ Tambah Bagian/Posisi Baru..." yang di-INSERT ke master kalau belum ada).
@@ -795,7 +797,7 @@ if (isset($_POST['simpan'])) {
                     }
                     $q_bor_tk = $koneksi->query("SELECT id_karyawan FROM ms_grup_borongan_anggota WHERE id_karyawan = '$tukar_new_tk' LIMIT 1");
                     $peng_bor_tk = ($q_bor_tk && $q_bor_tk->num_rows > 0);
-                    $is_missing_tk = (empty($datadetail['ra_masuk']) || $datadetail['ra_masuk'] == '00:00:00') && (empty($datadetail['ra_keluar']) || $datadetail['ra_keluar'] == '00:00:00');
+                    $is_missing_tk = (empty($datadetail['ra_masuk']) || $datadetail['ra_masuk'] == '00:00:00') && (empty($datadetail['ra_keluar']) || $datadetail['ra_keluar'] == '00:00:00') && (empty($datadetail['ra_istirahat_masuk']) || $datadetail['ra_istirahat_masuk'] == '00:00:00') && (empty($datadetail['ra_istirahat_keluar']) || $datadetail['ra_istirahat_keluar'] == '00:00:00');
                     if ($peng_bor_tk) {
                         // Pengganti borongan: upah ikut rincian borongan (yang baru saja
                         // dihapus), jadi upah pokok di sini 0; status ikut ada/tidaknya jam.
@@ -826,7 +828,7 @@ if (isset($_POST['simpan'])) {
                     // di-nol-kan, jam kerja kembali ke shift Rencana/master, r_upah = 0,
                     // status Tidak Hadir, DAN status baris dikembalikan ke 2 (sync) supaya
                     // Tarik Data berikutnya mengisi ulang dari tap karyawan asli (upah +
-                    // jam + status). Upah HARUS 0 di sini, bukan upah RKK/master — karena
+                    // jam + status). Upah HARUS 0 di sini, bukan upah RKK/master â€” karena
                     // slip membaca r_upah tersimpan apa adanya, jadi upah RKK untuk orang
                     // yang (saat ini) tidak ada tap-nya akan ikut terbayar di slip.
                     $jm_batal = $jk_batal = $im_batal = $ik_batal = '00:00:00';
@@ -856,7 +858,7 @@ if (isset($_POST['simpan'])) {
             $koneksi->query("UPDATE tb_realisasi_detail SET id_departmen = '$bagian_id_hr', id_jabatan = '$posisi_id_hr', status_realisasi_detail = 1, r_update = '$now_tk' WHERE id_realisasi_detail = '$id'");
             // 2026-11-20 UPAH_SEMUA_ROLE: simpan UPAH POKOK untuk Admin HR,
             // hanya kalau pengganti TIDAK berubah (kalau berubah, r_upah sudah
-            // diatur logika Ganti di atas — jangan ditimpa).
+            // diatur logika Ganti di atas â€” jangan ditimpa).
             if ($tukar_new_tk === $tukar_cur_tk) {
                 $tupah_hr = (float)($_POST['tupah'] ?? 0);
                 if ($tupah_hr < 0) $tupah_hr = 0;
@@ -865,7 +867,7 @@ if (isset($_POST['simpan'])) {
                 } elseif ($tukar_cur_tk > 0) {
                     $tupah_hr = 0;
                 } else {
-                    $is_total_missing_hr = (empty($datadetail['ra_masuk']) || $datadetail['ra_masuk'] == '00:00:00') && (empty($datadetail['ra_keluar']) || $datadetail['ra_keluar'] == '00:00:00');
+                    $is_total_missing_hr = (empty($datadetail['ra_masuk']) || $datadetail['ra_masuk'] == '00:00:00') && (empty($datadetail['ra_keluar']) || $datadetail['ra_keluar'] == '00:00:00') && (empty($datadetail['ra_istirahat_masuk']) || $datadetail['ra_istirahat_masuk'] == '00:00:00') && (empty($datadetail['ra_istirahat_keluar']) || $datadetail['ra_istirahat_keluar'] == '00:00:00');
                     if ($is_total_missing_hr) {
                         // 2026-11-21: sama seperti role OS - jangan paksa 0.
                         if (!$tupah_manual_flag && $tupah_hr <= 0) {
@@ -1011,8 +1013,8 @@ if (isset($_POST['simpan'])) {
             }
         }
     }
-    // 2026-11-12 (case 2, handler lengkap — INI YANG KELEWAT): PEMBATALAN pengganti.
-    // Sebelumnya handler ini (Owner/Admin Master/Kepala Pabrik — role yang paling
+    // 2026-11-12 (case 2, handler lengkap â€” INI YANG KELEWAT): PEMBATALAN pengganti.
+    // Sebelumnya handler ini (Owner/Admin Master/Kepala Pabrik â€” role yang paling
     // sering membatalkan) HANYA men-NULL-kan id_pengganti ($vganti), jadi jam finger
     // pengganti (ra_masuk/ra_keluar) + lembur + denda waktunya NYANGKUT di baris,
     // dan sync berikutnya TIDAK membersihkannya (baris manual status=1 + karyawan
@@ -1052,11 +1054,11 @@ if (isset($_POST['simpan'])) {
         if ($tukar_new > 0 && !$pengganti_borongan) {
             // Pengganti dikonfirmasi manual di Detail = dianggap hadir, jadi upah
             // JANGAN di-nol-kan. Sebelumnya cabang ini selalu $tupah = 0, makanya
-            // "diganti kok upah kepotong" — apalagi di form ini semua jam masih
+            // "diganti kok upah kepotong" â€” apalagi di form ini semua jam masih
             // kosong (lihat screenshot: ABSEN MASUK/KELUAR --:--). Urutan patokan:
             // upah di form (biasanya upah RKK) > upah RKK > r_upah lama > upah master pengganti.
             // r_status tetap 'Hadir', bukan 'Digantikan': kolom r_status di DB yang jalan
-            // hanya ENUM('Hadir','Tidak Hadir') — 'Digantikan' bikin fatal "Data truncated
+            // hanya ENUM('Hadir','Tidak Hadir') â€” 'Digantikan' bikin fatal "Data truncated
             // for column 'r_status'". Label Digantikan di Kelola didapat dari id_pengganti.
             if ($tupah <= 0 && !$tupah_manual && (float)($datadetail['r_upah'] ?? 0) > 0) {
                 $tupah = !empty($datadetail['upah_master']) ? (float)$datadetail['upah_master'] : 0;
@@ -1081,7 +1083,7 @@ if (isset($_POST['simpan'])) {
     } else {
         $tstatus_hadir = 'Hadir';
         // Kembalikan ke upah awal jika upah POST adalah 0 (misal kena override JS saat initial load)
-        // — KECUALI user mengetik sendiri (tupah_manual=1): 0 yang diketik harus tersimpan.
+        // â€” KECUALI user mengetik sendiri (tupah_manual=1): 0 yang diketik harus tersimpan.
         // Juga jangan fallback kalau r_upah tersimpan sudah 0 (0 yang disengaja sebelumnya).
         if ($tupah <= 0 && !$tupah_manual && (float)($datadetail['r_upah'] ?? 0) > 0) {
             // Hardcoded fallback inside the POST block too
@@ -1272,7 +1274,7 @@ $(document).ready(function() {
     }
 
     // UPAH (POKOK) di Detail bisa diedit manual (2026-10-24): begitu user mengetik
-    // di kolom tupah, nilai itu yang menang — calculate() tidak boleh menimpanya
+    // di kolom tupah, nilai itu yang menang â€” calculate() tidak boleh menimpanya
     // lagi saat jam/shift/lembur diubah, supaya edit manual tidak hilang diam-diam.
     let upahManual = false;
     $('[name="tupah"]').on('input', function() { upahManual = true; $('[name="tupah_manual"]').val('1'); calculate(); });
@@ -1285,7 +1287,7 @@ $(document).ready(function() {
         const istKeluar = $('[name="tistirahatkeluar"]').val();
         const lemburJam = parseFloat($('[name="tlembur_jam"]').val()) || 0;
         // 2026-11-11: Tarif per menit dibulatkan KE ATAS ke 1 desimal (83,4).
-        // Math.round() = 83,3 (SALAH) — pakai Math.ceil supaya cocok hitungan klien.
+        // Math.round() = 83,3 (SALAH) â€” pakai Math.ceil supaya cocok hitungan klien.
         const lemburPerMenit = Math.ceil(lemburPerJam / 60 * 10) / 10;
         const lembur = Math.round(lemburJam * 60 * lemburPerMenit);
         $('[name="tlembur"]').val(lembur);
@@ -1298,7 +1300,7 @@ $(document).ready(function() {
         // Initial Wage Calculation logic (JS)
         const currentRUpah = <?= (float)($datadetail['r_upah'] ?? 0) ?>;
         // 2026-11-20 UPAH_NOL3: baris Manual (status=1) dengan r_upah=0 artinya
-        // admin sengaja menol-kan upah — tampilkan 0, jangan ganti upah master.
+        // admin sengaja menol-kan upah â€” tampilkan 0, jangan ganti upah master.
         let finalUpahPokok = (currentRUpah > 0 || recordStatus == 1) ? currentRUpah : upahMaster;
         if (upahManual) finalUpahPokok = parseFloat($('[name="tupah"]').val()) || 0;
 

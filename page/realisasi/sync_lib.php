@@ -14,7 +14,7 @@ if (!function_exists('late_minutes')) {
     // 2026-11-09: Tanpa putaran 24 jam. Tap masuk selalu di tanggal yg sama dgn
     // Realisasi (sync hanya ambil tap tgl itu), jadi selisih jam mentah sudah benar:
     // negatif = datang lebih awal, positif = telat. Putaran lama (batas 18 jam)
-    // bikin datang >6 jam lebih awal kehitung telat — cth SYEILA 04:43 vs 13:00
+    // bikin datang >6 jam lebih awal kehitung telat â€” cth SYEILA 04:43 vs 13:00
     // = 943 mnt telat, padahal 8j17mnt lebih awal (bukan telat). EFAUDIN (04:00 ->
     // 20:07) tetap telat 967 mnt karena 20:07 memang sesudah 04:00 di hari yg sama.
     function late_minutes($actual, $expected) {
@@ -65,6 +65,100 @@ if (!function_exists('is_time_early')) {
         if ($diff > 43200) $diff -= 86400;
         elseif ($diff < -43200) $diff += 86400;
         return $diff < 0;
+    }
+}
+if (!function_exists('shift_break_timestamps')) {
+    // Jam istirahat shift dalam timestamp, termasuk shift malam yg lewat tengah malam.
+    function shift_break_timestamps($tgl_real, $sched_in_ts, $s_ist_keluar, $s_ist_masuk)
+    {
+        $bk = trim((string)$s_ist_keluar);
+        $bm = trim((string)$s_ist_masuk);
+        if ($sched_in_ts === null || $bk === '' || $bk === '00:00:00' || $bm === '' || $bm === '00:00:00') return null;
+        $bo_ts = strtotime($tgl_real . ' ' . $bk);
+        $bi_ts = strtotime($tgl_real . ' ' . $bm);
+        if ($bo_ts === false || $bi_ts === false) return null;
+        while ($bo_ts < $sched_in_ts) $bo_ts += 86400;
+        while ($bi_ts < $bo_ts) $bi_ts += 86400;
+        return ['out' => $bo_ts, 'in' => $bi_ts];
+    }
+}
+if (!function_exists('is_tap_near_break')) {
+    // Tap yg lebih dekat ke jam istirahat daripada ke jam masuk/pulang.
+    function is_tap_near_break($ts, $break_ts, $sched_in_ts, $sched_out_ts)
+    {
+        if (empty($break_ts) || $sched_in_ts === null || $sched_out_ts === null) return false;
+        $d_break = min(abs($ts - $break_ts['out']), abs($ts - $break_ts['in']));
+        if ($d_break > 2 * 3600) return false;
+        return $d_break < abs($ts - $sched_in_ts) && $d_break < abs($ts - $sched_out_ts);
+    }
+}
+if (!function_exists('assign_break_logs_by_shift')) {
+    // Penempatan istirahat mengikuti jam istirahat di tb_jadwal.
+    // Tap dipasangkan ke slot istirahat keluar/masuk yang paling dekat.
+    // Kalau hanya ada satu tap istirahat, hanya satu slot yang diisi.
+    function assign_break_logs_by_shift($raw_logs, $tgl_real, $in_timestamp, $log_masuk, $log_keluar, $s_ist_keluar, $s_ist_masuk)
+    {
+        $bk = trim((string)$s_ist_keluar);
+        $bm = trim((string)$s_ist_masuk);
+        if ($bk === '' || $bk === '00:00:00' || $bm === '' || $bm === '00:00:00') return null;
+        if ($in_timestamp === null) return ['log_ist_keluar' => null, 'log_ist_masuk' => null];
+
+        $bo_ts = strtotime($tgl_real . ' ' . $bk);
+        $bi_ts = strtotime($tgl_real . ' ' . $bm);
+        if ($bo_ts === false || $bi_ts === false) return null;
+        while ($bo_ts < $in_timestamp) $bo_ts += 86400;
+        while ($bi_ts < $bo_ts) $bi_ts += 86400;
+
+        $out_ts = null;
+        if (!empty($log_keluar)) {
+            $out_ts = strtotime($tgl_real . ' ' . $log_keluar);
+            if ($out_ts !== false) {
+                while ($out_ts < $in_timestamp) $out_ts += 86400;
+            }
+        }
+
+        $pool = [];
+        $seen = [];
+        foreach ($raw_logs as $l) {
+            if (in_array((int)$l['status'], [4, 5], true)) continue; // lembur, bukan istirahat
+            $ct = substr($l['detail_waktu'], 11, 8);
+            $cts = strtotime($l['tgl'] . ' ' . $ct);
+            if ($cts === false) continue;
+            if ($cts <= $in_timestamp + 600) continue;
+            if ($out_ts !== null && $cts >= $out_ts - 600) continue;
+            if ($out_ts === null && ($cts - $in_timestamp) > 15 * 3600) continue;
+            $mk = $l['tgl'] . ' ' . substr($ct, 0, 5);
+            if (isset($seen[$mk])) continue;
+            $seen[$mk] = true;
+            $pool[] = ['t' => $ct, 'ts' => $cts];
+        }
+        usort($pool, function($a, $b) { return $a['ts'] - $b['ts']; });
+        $n = count($pool);
+        if ($n === 0) return ['log_ist_keluar' => null, 'log_ist_masuk' => null];
+
+        if ($n === 1) {
+            $ts = $pool[0]['ts'];
+            $d_out = abs($ts - $bo_ts);
+            $d_in = abs($ts - $bi_ts);
+            if ($d_out < $d_in) return ['log_ist_keluar' => $pool[0]['t'], 'log_ist_masuk' => null];
+            if ($d_in < $d_out) return ['log_ist_keluar' => null, 'log_ist_masuk' => $pool[0]['t']];
+            if ($ts <= ($bo_ts + $bi_ts) / 2) return ['log_ist_keluar' => $pool[0]['t'], 'log_ist_masuk' => null];
+            return ['log_ist_keluar' => null, 'log_ist_masuk' => $pool[0]['t']];
+        }
+
+        $best = null;
+        $best_score = null;
+        for ($i = 0; $i < $n; $i++) {
+            for ($j = $i + 1; $j < $n; $j++) {
+                $score = abs($pool[$i]['ts'] - $bo_ts) + abs($pool[$j]['ts'] - $bi_ts);
+                if ($best_score === null || $score < $best_score) {
+                    $best_score = $score;
+                    $best = [$i, $j];
+                }
+            }
+        }
+        if ($best === null) return ['log_ist_keluar' => $pool[0]['t'], 'log_ist_masuk' => null];
+        return ['log_ist_keluar' => $pool[$best[0]]['t'], 'log_ist_masuk' => $pool[$best[1]]['t']];
     }
 }
 
@@ -120,7 +214,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
     $qpv = $koneksi->query("SELECT userid, tgl, status, detail_waktu, source_device_id FROM tb_record WHERE tgl = '$tp_e' ORDER BY detail_waktu ASC");
     while ($qpv && ($rpv = $qpv->fetch_assoc())) $prev_logs[$rpv['userid']][] = $rpv;
 
-    // 2026-11-28: peta shift per PIN|tanggal — dipakai grouping supaya aturan
+    // 2026-11-28: peta shift per PIN|tanggal â€” dipakai grouping supaya aturan
     // "tap pagi = pulang shift malam" hanya jalan untuk shift yang lewat tengah malam.
     $shift_map = [];
     $tgl_prev_e = $koneksi->real_escape_string($tgl_prev);
@@ -163,7 +257,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
     $gd_istirahat_telat = $denda['denda_istirahat_masuk'] ?? 0;
     $gd_pulang = $denda['denda_pulang'] ?? 0;
     $gd_tidak_lengkap = $denda['denda_tidak_lengkap'] ?? 0;
-    // Toleransi (menit) — SAMA kayak halaman tarik data
+    // Toleransi (menit) â€” SAMA kayak halaman tarik data
     $tol = function_exists('load_toleransi') ? load_toleransi($koneksi) : ['masuk' => 10, 'pulang' => 5, 'ist_keluar' => 5, 'ist_masuk' => 10];
 
     // ID grup TIDAK DALAM RENCANA (baris tap tanpa master): jangan ditimpa sync
@@ -188,7 +282,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
     $qlb = $koneksi->query("SELECT lembur_per_jam FROM tb_lembur LIMIT 1");
     if ($qlb && ($rlb = $qlb->fetch_assoc())) $lembur_per_jam = (float)($rlb['lembur_per_jam'] ?? 0);
     // 2026-11-11: Tarif per menit dibulatkan KE ATAS ke 1 desimal (5000/60 = 83,4).
-    // round() biasa menghasilkan 83,3 (63 x 83,3 = Rp 5.248, SALAH) — klien
+    // round() biasa menghasilkan 83,3 (63 x 83,3 = Rp 5.248, SALAH) â€” klien
     // menghitung 83,4, jadi pakai ceil. 63 menit x 83,4 = Rp 5.254.
     // Dipakai di semua hitung lembur Rp.
     $lembur_per_menit = ceil($lembur_per_jam / 60 * 10) / 10;
@@ -246,7 +340,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
         // supaya finger pengganti muncul di baris ini (kolom Jam Masuk/Pulang).
         // Label "Digantikan oleh ..." di Kelola tetap dari id_pengganti. Upah &
         // status manual (status_realisasi_detail = 1, diisi Detail) tetap
-        // dipertahankan sync (lihat logika upah di bawah) — kecuali total tidak
+        // dipertahankan sync (lihat logika upah di bawah) â€” kecuali total tidak
         // hadir (pengganti juga tidak finger), upah tetap jadi 0 seperti biasa.
         $id_pengganti = (int)($row['id_pengganti'] ?? 0);
         $no_absen = $row['no_absen'];
@@ -338,7 +432,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
             }
 
             // 2026-11-10: Fallback PIN duplikat nama sama. Ada karyawan yang
-            // dobel di ms_karyawan (nama sama, PIN beda) — mis. AGUS RIYANTO
+            // dobel di ms_karyawan (nama sama, PIN beda) â€” mis. AGUS RIYANTO
             // id 912 (PIN 1300, ada tap) vs id 920 (PIN 1308, tidak ada tap).
             // Kalau pengganti menunjuk ke duplikat yang TIDAK ada tap-nya,
             // cari tap di PIN milik master lain yang namanya sama.
@@ -464,12 +558,12 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
                         $curr_timestamp = strtotime($l['tgl'] . ' ' . $curr_time);
                         $diff_hours = ($curr_timestamp - $in_timestamp) / 3600;
                         // 2026-11-17 PULANG16JAM: tap di TANGGAL YANG SAMA dgn Realisasi
-                        // tidak kena batas 16 jam — tap itu tidak mungkin masuk besok.
+                        // tidak kena batas 16 jam â€” tap itu tidak mungkin masuk besok.
                         // Batas 16 jam hanya untuk tap dari tanggal lain (pengaman
                         // masuk-besok). Cth MARTRINDA 16/11: masuk 05:53, pulang 21:57
-                        // (16j04m) — tadinya kebuang karena >16 jam, pulang jadi kosong.
+                        // (16j04m) â€” tadinya kebuang karena >16 jam, pulang jadi kosong.
                         $is_same_day = ($l['tgl'] == $tgl_real);
-                        if ($diff_hours <= $gap10 || (!$is_same_day && $diff_hours > 16)) continue;
+                        if ($diff_hours <= $gap10 || (!$is_same_day && $diff_hours > 15)) continue;
                         if (abs($curr_timestamp - $sched_out_ts) >= abs($curr_timestamp - $sched_in_ts)) continue; // lebih dekat ke masuk -> bukan pulang
                         $diff = abs($curr_timestamp - $sched_out_ts);
                         if ($best_out_diff === null || $diff < $best_out_diff) { $best_out_diff = $diff; $best_out = $curr_time; $best_out_ts = $curr_timestamp; }
@@ -486,7 +580,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
                             $log_keluar = null;
                         }
                     }
-                    // 2026-11-25: Shift panjang (mis. 09-21) — tap pulang lebih awal
+                    // 2026-11-25: Shift panjang (mis. 09-21) â€” tap pulang lebih awal
                     // (mis. 12:52) selalu LEBIH DEKAT ke jam masuk sehingga kebuang
                     // oleh aturan "paling dekat ke jadwal". Kalau tidak ada kandidat
                     // pulang sama sekali, pakai tap terakhir setelah masuk (<=16 jam).
@@ -498,7 +592,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
                             $ts_fb = strtotime($l_fb['tgl'] . ' ' . $ct_fb);
                             $dh_fb = ($ts_fb - $in_timestamp) / 3600;
                             $is_same_fb = ($l_fb['tgl'] == $tgl_real);
-                            if ($dh_fb <= $gap10 || (!$is_same_fb && $dh_fb > 16)) continue;
+                            if ($dh_fb <= $gap10 || (!$is_same_fb && $dh_fb > 15)) continue;
                             if ($sched_out_ts !== null) {
                                 $sched_in_next_ts_fb = strtotime($tgl_next_sched . ' ' . $s_masuk_t);
                                 if (abs($ts_fb - $sched_in_next_ts_fb) < abs($ts_fb - $sched_out_ts)) continue;
@@ -511,7 +605,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
                     // 2026-11-11: Lembur otomatis = pulang melewati jam pulang jadwal.
                     // (Datang pagi tidak dihitung.) Dihitung PER MENIT: tarif/jam dibagi 60
                     // (5000/60 = 83,33/menit). Ambang 10 menit: lembur <= 10 menit = 0
-                    // (gratis); kalau LEBIH dari 10 menit, SEMUA menit kehitung — menit 1-10
+                    // (gratis); kalau LEBIH dari 10 menit, SEMUA menit kehitung â€” menit 1-10
                     // TIDAK gratis, tetap dibayar. Lewat 10 menit = 0; lewat 11 menit = 11
                     // menit (Rp 917); lewat 18 menit = 18 menit (Rp 1.500); lewat 60 menit
                     // = 60 menit (Rp 5.000); lewat 63 menit = 63 menit (Rp 5.250); lewat 81
@@ -538,7 +632,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
                             $diff_hours = ($curr_timestamp - $in_timestamp) / 3600;
                             // 2026-11-17 PULANG16JAM: tap tgl sama tidak kena batas 16 jam.
                             $is_same_day = ($l['tgl'] == $tgl_real);
-                            if ($diff_hours > $gap10 && ($is_same_day || $diff_hours <= 16)) {
+                            if ($diff_hours > $gap10 && ($is_same_day || $diff_hours <= 15)) {
                                 $log_keluar = $curr_time;
                                 break;
                             }
@@ -555,7 +649,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
                             $diff_hours = ($curr_timestamp - $in_timestamp) / 3600;
                             // 2026-11-17 PULANG16JAM: tap tgl sama tidak kena batas 16 jam.
                             $is_same_day = ($l['tgl'] == $tgl_real);
-                            if ($diff_hours > $gap10 && ($is_same_day || $diff_hours <= 16)) {
+                            if ($diff_hours > $gap10 && ($is_same_day || $diff_hours <= 15)) {
                                 $log_keluar = $curr_time;
                                 break;
                             }
@@ -570,7 +664,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
                     $curr_time = substr($l['detail_waktu'], 11, 8);
                     $curr_timestamp = strtotime($l['tgl'] . ' ' . $curr_time);
                     $diff_hours = ($curr_timestamp - $in_timestamp) / 3600;
-                    if ($diff_hours > $gap10 && $diff_hours <= 16) {
+                    if ($diff_hours > $gap10 && $diff_hours <= 15) {
                         if ($l['status'] == 2 && !$log_ist_keluar) {
                             $log_ist_keluar = $curr_time;
                         }
@@ -593,7 +687,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
                         $seen_min[$mk] = true;
                         $cts = strtotime($l['tgl'] . ' ' . $ct);
                         $dh = ($cts - $in_timestamp) / 3600;
-                        if ($dh >= 0 && $dh <= 16) $pool[] = ['t' => $ct, 'ts' => $cts];
+                        if ($dh >= 0 && $dh <= 15) $pool[] = ['t' => $ct, 'ts' => $cts];
                     }
                     usort($pool, function($a, $b) { return $a['ts'] - $b['ts']; });
                     $m = count($pool);
@@ -654,9 +748,10 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
                 // -> baris ini tidak menarik data (sama seperti Tarik Data).
                 $grouped_elsewhere = isset($grouped_map[trim((string)$no_absen) . '_' . $tgl_prev]);
             }
+
             // 2026-11-28: tap OUT tunggal yang jatuh tidak lebih dari 1 jam
             // SEBELUM jadwal istirahat masuk, dan tidak ada tap sesudahnya,
-            // dianggap ISTIRAHAT MASUK — bukan pulang (mis. 12:50 vs 13:00).
+            // dianggap ISTIRAHAT MASUK â€” bukan pulang (mis. 12:50 vs 13:00).
             if ($log_keluar && !$log_ist_masuk && !empty($s_ist_masuk) && $s_ist_masuk !== '00:00:00' && $log_masuk) {
                 $ist_masuk_ts_chk = strtotime($grp_source_date . ' ' . $s_ist_masuk);
                 $keluar_ts_chk = strtotime($grp_source_date . ' ' . $log_keluar);
@@ -682,6 +777,9 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
                 $in_sched_ts = strtotime($tgl_real . ' ' . $s_masuk);
                 $out_sched_ts = strtotime($tgl_real . ' ' . $s_keluar);
                 if ($out_sched_ts <= $in_sched_ts) $out_sched_ts = strtotime('+1 day', $out_sched_ts);
+                // 2026-11-29: tap yg lebih dekat ke jam istirahat shift jangan
+                // dipakai sebagai masuk/pulang. Cth 08:45 vs istirahat masuk 08:00.
+                $break_ts = shift_break_timestamps($tgl_real, $in_sched_ts, $s_ist_keluar, $s_ist_masuk);
                 $best_in_j = null; $best_in_d = null;
                 $best_out_j = null; $best_out_d = null; $best_out_ts_j = null;
                 $tap_min_ts = null; $tap_min_j = null;
@@ -694,6 +792,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
                 foreach (($grp['raw_times'] ?? []) as $rt) {
                     if (empty($rt['time']) || empty($rt['tgl'])) continue;
                     $rts = strtotime($rt['tgl'] . ' ' . $rt['time']);
+                    if (is_tap_near_break($rts, $break_ts, $in_sched_ts, $out_sched_ts)) continue;
                     $jj = substr((string)$rt['time'], 0, 5);
                     $menit_kunci = $rt['tgl'] . ' ' . $jj;
                     $adalah_out = ((int)($rt['status'] ?? 0) === 1 || isset($out_minutes[$menit_kunci]));
@@ -703,8 +802,35 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
                     if (!$adalah_out && $d_in <= $d_out && ($best_in_d === null || $d_in < $best_in_d)) { $best_in_d = $d_in; $best_in_j = $jj; }
                     if ($d_out < $d_in && ($best_out_d === null || $d_out < $best_out_d)) { $best_out_d = $d_out; $best_out_j = $jj; $best_out_ts_j = $rts; }
                 }
+                // 2026-11-29 BATAS_PULANG3: tap pulang hanya dihitung kalau
+                // jatuh maksimal 3 jam SETELAH jam pulang jadwal. Lewat dari
+                // itu dianggap bukan pulang (jam pulang dikosongkan).
+                if ($best_out_j !== null && $best_out_ts_j !== null && ($best_out_ts_j - $out_sched_ts) > 3 * 3600) {
+                    $best_out_j = null;
+                    $best_out_ts_j = null;
+                }
                 $log_keluar = $best_out_j;
                 $log_masuk = $best_in_j;
+                // 2026-11-29: tempatkan tap istirahat berdasarkan jam istirahat shift.
+                if ($break_ts !== null) {
+                    $break_logs = [];
+                    foreach (($grp['raw_times'] ?? []) as $rt) {
+                        if (empty($rt['time']) || empty($rt['tgl'])) continue;
+                        $break_logs[] = [
+                            'tgl' => $rt['tgl'],
+                            'detail_waktu' => $rt['tgl'] . ' ' . substr((string)$rt['time'], 0, 8),
+                            'status' => (int)($rt['status'] ?? 0)
+                        ];
+                    }
+                    $assigned_break = assign_break_logs_by_shift(
+                        $break_logs, $tgl_real, $in_sched_ts, $log_masuk, $log_keluar,
+                        $s_ist_keluar, $s_ist_masuk
+                    );
+                    if ($assigned_break !== null) {
+                        $log_ist_keluar = $assigned_break['log_ist_keluar'];
+                        $log_ist_masuk = $assigned_break['log_ist_masuk'];
+                    }
+                }
                 // Dua tap dengan masuk terlambat: tap pertama tetap masuk asal
                 // sebelum tap pulang (mis. masuk 06:35 untuk shift 02:00).
                 if ($log_masuk === null && $log_keluar !== null && $tap_min_ts !== null && $tap_min_ts < $best_out_ts_j) {
@@ -754,8 +880,8 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
             $has_keluar = !empty($log_keluar);
             $has_ist_keluar = !empty($log_ist_keluar);
             $has_ist_masuk = !empty($log_ist_masuk);
-            
-            $is_total_missing = (!$has_masuk && !$has_keluar);
+            // Tap istirahat saja tetap dianggap hadir (bukan tidak hadir).
+            $is_total_missing = (!$has_masuk && !$has_keluar && !$has_ist_keluar && !$has_ist_masuk);
         }
 
         // 4. Calculate Penalties and Handle Absence
@@ -773,7 +899,8 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
             $has_keluar = !empty($logs['log_keluar']);
             $has_ist_keluar = !empty($logs['log_ist_keluar']);
             $has_ist_masuk = !empty($logs['log_ist_masuk']);
-            $is_total_missing = (!$has_masuk && !$has_keluar);
+            // Tap istirahat saja tetap dianggap hadir (bukan tidak hadir).
+            $is_total_missing = (!$has_masuk && !$has_keluar && !$has_ist_keluar && !$has_ist_masuk);
         } else {
             $has_masuk = false;
             $has_keluar = false;
@@ -804,12 +931,13 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
             }
         }
         // 2026-11-11: Denda tidak lengkap (absen UTAMA tidak lengkap) dihitung
-        // DI LUAR blok FLEXIBLE — tetap kena walau baris digantikan/flexible.
+        // DI LUAR blok FLEXIBLE â€” tetap kena walau baris digantikan/flexible.
         // FLEXIBLE hanya membebaskan denda WAKTU (telat/cepat/istirahat).
         // Kalau masuk ada pulang tidak ada (atau sebaliknya), tetap 25rb.
-        // (Denda TIDAK menghitung istirahat — lihat FEBRIANI 05/11.)
+        // (Denda TIDAK menghitung istirahat â€” lihat FEBRIANI 05/11.)
         if (!$is_total_missing) {
-            $hasIncompleteMain = ($has_masuk xor $has_keluar);
+            // Denda tidak lengkap hanya untuk absen utama; istirahat tidak dihitung.
+            $hasIncompleteMain = (($has_masuk xor $has_keluar) || (!$has_masuk && !$has_keluar && ($has_ist_keluar || $has_ist_masuk)));
             if ($hasIncompleteMain) {
                 $p_tidak_lengkap = $gd_tidak_lengkap;
             }
@@ -819,7 +947,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
         // PATOKAN UPAH = RENCANA (tb_rkk_detail.upah), bukan lagi master karyawan.
         // Urutan: Digantikan = 0 (jangan dibayar) > upah RKK (>0) > upah master (>0) > r_upah lama
         // (r_upah lama dipakai untuk baris tanpa RKK & tanpa master, misal karyawan manual
-        // tambahan — supaya upah yang diinput manual tidak jadi 0).
+        // tambahan â€” supaya upah yang diinput manual tidak jadi 0).
         // Baris yang sudah diedit manual (status_realisasi_detail = 1) TIDAK ditimpa upahnya
         // oleh sync, kecuali kalau total tidak hadir (aturan tidak hadir tetap menang).
         $upah_rkk = (float)($row['upah_rkk'] ?? 0);
@@ -876,7 +1004,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
             // Manual tanpa penanda upah_manual: upah yang sudah > 0 dipertahankan
             // (tidak menimpa input lama), TAPI kalau masih 0 diisi otomatis dari
             // RKK/master/nama supaya tidak nyangkut 0 selamanya.
-            // 2026-11-21: baris BORONGAN dikecualikan — upahnya dari rincian
+            // 2026-11-21: baris BORONGAN dikecualikan â€” upahnya dari rincian
             // qty x tarif, default 0 kalau rincian belum diisi (jangan ikut master).
             $wage_update_sql = (!$is_borongan_row && $r_upah_lama <= 0 && $upah_pakai > 0)
                 ? "r_upah = '" . (int)round($upah_pakai) . "',"
@@ -887,7 +1015,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
         }
 
         // 2026-11-10: Baris diganti yang penggantinya TIDAK finger hari itu
-        // dibiarkan apa adanya (jangan di-nol-kan) — tap-nya mungkin belum
+        // dibiarkan apa adanya (jangan di-nol-kan) â€” tap-nya mungkin belum
         // ketarik dari mesin. Baris ini hanya diisi kalau pengganti ada tap-nya.
         if ($id_pengganti > 0 && $is_total_missing && empty($grouped_elsewhere)) continue;
 
@@ -897,11 +1025,11 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
         // kalau tap tidak ketemu (PIN kosong / finger belum terdaftar di mesin),
         // jam yang sudah diinput manual jangan dihapus oleh Tarik Data.
         // 2026-11-25 TARIK_SAMA: kalau tap karyawan justru masuk ke grup tanggal
-        // lain, baris ini TIDAK dikunci manual — datanya ikut dikosongkan supaya
+        // lain, baris ini TIDAK dikunci manual â€” datanya ikut dikosongkan supaya
         // tidak nyangkut jam lama (sesuai halaman Tarik Data: tgl ini tak ada grup).
         if ((int)($status_rd ?? 0) === 1 && $is_total_missing && empty($grouped_elsewhere)) continue;
 
-        // 2026-11-11: Lembur OTOMATIS (tanpa input manual) — sama seperti rumus
+        // 2026-11-11: Lembur OTOMATIS (tanpa input manual) â€” sama seperti rumus
         // di Tarik Data: lembur = pulang melewati jam pulang jadwal (datang pagi
         // tidak dihitung), dihitung PER MENIT (tarif/60) dengan ambang 10 menit
         // (<=10 menit = 0; >10 menit = semua menit kehitung). Urutan: (1) override manual di
@@ -946,7 +1074,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
 
         // 5. Update the detail record and SET STATUS TO 2 (Synced)
         // 2026-11-13: snapshot nama+PIN karyawan ASLI ke baris ini (hanya kalau masih
-        // kosong) — jadi history tidak bergantung ke master; hapus master tidak
+        // kosong) â€” jadi history tidak bergantung ke master; hapus master tidak
         // menghilangkan nama di Tarik Data & slip. Pakai $row (K = karyawan asli),
         // BUKAN $no_absen (sudah ditimpa PIN pengganti kalau ada).
         $nm_snap = trim((string)($row['nama_karyawan'] ?? ''));
@@ -989,7 +1117,7 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
         $gt_e = (int)$gid_tambahan;
         $tgl_cap_esc = $koneksi->real_escape_string($tgl_cap);
         // (a) Orphan Tambahan (id_realisasi=0) yang id_karyawannya jadi pengganti
-        //     di Realisasi ini & tanggal sama — terlanjur dibuat sistem lama.
+        //     di Realisasi ini & tanggal sama â€” terlanjur dibuat sistem lama.
         $koneksi->query("DELETE FROM tb_realisasi_detail WHERE id_realisasi = 0 AND id_grup = '$gt_e' AND tgl_realisasi_detail = '$tgl_cap_esc' AND id_karyawan > 0 AND id_karyawan IN (SELECT pg_id FROM (SELECT DISTINCT id_pengganti AS pg_id FROM tb_realisasi_detail WHERE id_realisasi = '$id_realisasi' AND id_pengganti IS NOT NULL AND id_pengganti > 0) AS x)");
         // (b) Duplikat di dalam Realisasi ini: baris polos Tambahan yang id_karyawan-nya
         //     sama dengan id_pengganti di baris lain Realisasi ini (tidak dirujuk digantikan dan
@@ -999,3 +1127,5 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
 
     return $count;
 }
+
+
