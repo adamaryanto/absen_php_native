@@ -96,6 +96,7 @@ $back_url = '?page=generate&aksi=tarik&tanggal_awal=' . urlencode($tgl_edit) . '
                 <th>Nama Karyawan</th>
                 <th>Tanggal</th>
                 <th>Jam</th>
+                <th>Status tombol</th>
                 <th>Mesin</th>
               </tr>
             </thead>
@@ -107,7 +108,17 @@ $back_url = '?page=generate&aksi=tarik&tanggal_awal=' . urlencode($tgl_edit) . '
                 <td class="align-middle"><?= htmlspecialchars($t['tgl']) ?></td>
                 <td>
                   <input type="time" step="1" name="tap[<?= (int)$t['id_record'] ?>][time]" value="<?= htmlspecialchars(substr($t['detail_waktu'], 11, 8)) ?>" class="form-control form-control-sm" style="width:130px;">
-                  <input type="hidden" name="tap[<?= (int)$t['id_record'] ?>][status]" value="<?= (int)$t['status'] ?>">
+                </td>
+                <td>
+                  <select name="tap[<?= (int)$t['id_record'] ?>][status]" class="form-control form-control-sm" style="width:160px;">
+                    <?php
+                    $stt_now = (int)$t['status'];
+                    $opsi = [0 => 'IN (0)', 1 => 'OUT (1)', 2 => 'Ist. Keluar (2)', 3 => 'Ist. Masuk (3)'];
+                    foreach ($opsi as $k => $lbl):
+                    ?>
+                      <option value="<?= $k ?>"<?= $stt_now === $k ? ' selected' : '' ?>><?= $lbl ?></option>
+                    <?php endforeach; ?>
+                  </select>
                 </td>
                 <td class="align-middle"><?php
                   $did_tap = (int)($t['source_device_id'] ?? 0);

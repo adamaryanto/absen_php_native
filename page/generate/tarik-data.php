@@ -1,6 +1,6 @@
 <?php
 
-set_time_limit(0); // unlimited
+set_time_limit(0); // unlimited — dipasang SEBELUM pull mesin supaya sync tidak putus
 ignore_user_abort(true);
 
 // 2026-11-25: Halaman Tarik Data untuk Admin Master & Kepala Pabrik. Gate di
@@ -60,9 +60,9 @@ if ((isset($_GET['sync_all']) || isset($_POST['sync_all'])) && $mode_tarik !== '
     @set_time_limit(0);
     @ini_set('max_execution_time', '0');
     $sync_all_results = ['total' => 0, 'rows' => 0, 'per_tgl' => []];
-    $ta_e = $koneksi->real_escape_string($TanggalAwal);
-    $tk_e = $koneksi->real_escape_string($TanggalAkhir);
-    $qreal = $koneksi->query("SELECT id_realisasi, tgl_realisasi FROM tb_realisasi WHERE tgl_realisasi BETWEEN '$ta_e' AND '$tk_e' ORDER BY tgl_realisasi ASC");
+    // 2026-11-25: sinkronkan SEMUA Realisasi (tidak dibatasi rentang tanggal
+    // di halaman) supaya denda/lembur/jadwal baru ikut semua tanggal.
+    $qreal = $koneksi->query("SELECT id_realisasi, tgl_realisasi FROM tb_realisasi ORDER BY tgl_realisasi ASC");
     if ($qreal) {
         while ($rr = $qreal->fetch_assoc()) {
             $idr = (int)$rr['id_realisasi'];
@@ -735,14 +735,14 @@ if (isset($_POST['ganti_batal']) && !empty($_POST['ganti_tgl']) && isset($_POST[
 							Tarik dari Semua Mesin
 						</button>
 					</form><?php endif; ?>
-					<?php if (!os_is_os()): ?><form method="GET" class="inline" onsubmit="return confirm('Sync semua Realisasi di rentang tanggal ini? Ini menghitung ulang jam, potongan, dan lembur untuk SEMUA tanggal di rentang. Bisa memakan waktu beberapa menit untuk rentang panjang.');">
+					<?php if (!os_is_os()): ?><form method="GET" class="inline" onsubmit="return confirm('Sync SEMUA Realisasi (semua tanggal)? Ini menghitung ulang jam, potongan, dan lembur untuk seluruh Realisasi. Bisa memakan waktu beberapa menit.');">
 						<input type="hidden" name="page" value="generate">
 						<input type="hidden" name="aksi" value="tarik">
 						<input type="hidden" name="tanggal_awal" value="<?php echo $TanggalAwal; ?>">
 						<input type="hidden" name="tanggal_akhir" value="<?php echo $TanggalAkhir; ?>">
 						<input type="hidden" name="pull_all" value="1">
 						<input type="hidden" name="sync_all" value="1">
-						<button type="submit" title="Tarik mesin + hitung ulang (jam, potongan, lembur) SEMUA Realisasi di rentang tanggal ini, sekali klik" class="bg-violet-600 hover:bg-violet-700 text-white font-semibold py-2 px-4 rounded-lg shadow-md hover:shadow-lg transition-all flex items-center gap-2">
+						<button type="submit" title="Tarik mesin (rentang tanggal) + hitung ulang (jam, potongan, lembur) SEMUA Realisasi, sekali klik" class="bg-violet-600 hover:bg-violet-700 text-white font-semibold py-2 px-4 rounded-lg shadow-md hover:shadow-lg transition-all flex items-center gap-2">
 							<i class="fas fa-sync-alt"></i>
 							Sync Semua Realisasi
 						</button>
@@ -1000,7 +1000,14 @@ if (isset($_POST['ganti_batal']) && !empty($_POST['ganti_tgl']) && isset($_POST[
 									$is_merged = false;
 									$prev_date = date('Y-m-d', strtotime('-1 day', strtotime($rec_tgl)));
 									$prev_key = $PIN . '_' . $prev_date;
-									if (isset($grouped[$prev_key]) && !empty($grouped[$prev_key]['masuk'])) {
+									// 2026-11-28: tap yang cocok dengan jam masuk shift hari ini
+									// adalah MASUK hari ini, bukan pulang H-1.
+									$td_rm = $rosterMap[$rec_tgl . '|' . trim((string)$PIN)] ?? null;
+									$td_cocok_jadwal = false;
+									if (!empty($td_rm['jam_masuk'])) {
+										$td_cocok_jadwal = abs(strtotime($rec_tgl . ' ' . $time) - strtotime($rec_tgl . ' ' . $td_rm['jam_masuk'])) <= 2 * 3600;
+									}
+									if (!$td_cocok_jadwal && isset($grouped[$prev_key]) && !empty($grouped[$prev_key]['masuk'])) {
 										$prev_masuk = $grouped[$prev_key]['masuk'];
 										$prev_pulang = $grouped[$prev_key]['pulang'] ?? '';
 										
@@ -1009,7 +1016,7 @@ if (isset($_POST['ganti_batal']) && !empty($_POST['ganti_tgl']) && isset($_POST[
 										$diff_hours = ($curr_timestamp - $in_timestamp) / 3600;
 										
 										// Jika scan baru berada dalam rentang maks 16 jam dari absen masuk kemarin
-										if ($diff_hours > 0 && $diff_hours <= 16) {
+										if (!$td_cocok_jadwal && $diff_hours > 0 && $diff_hours <= 16) {
 											$is_valid_merge = false;
 											if (empty($prev_pulang)) {
 												$is_valid_merge = true;

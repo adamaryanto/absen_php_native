@@ -954,22 +954,20 @@ function bulkSavePenalties($koneksi, $id_realisasi)
                                     $finalUpah = $data['upahkaryawan'];
                                     $finalLembur = $data['lembur'];
 
-                                     if (!empty($data['digantikan_oleh']) || $data['status_rkk'] == 'Tidak Hadir' || $attendanceStatus == 'TIDAK HADIR') {
+                                     if ($is_pengganti_row || $data['status_rkk'] == 'Tidak Hadir' || $attendanceStatus == 'TIDAK HADIR') {
                                          // Manual Employees are always 'HADIR' in the above logic unless the user manually changes something
                                          $finalUpah = 0;
                                          $finalLembur = 0;
-
-                                            // Clear all penalties for absent — KECUALI denda
-                                            // tidak lengkap (absen utama tidak lengkap) yang
-                                            // sudah dihitung di atas dan tetap berlaku walau
-                                            // baris digantikan (ARMAN 07/11: masuk kosong,
-                                            // pulang 16:13 -> tetap 25rb).
-                                            $potTelatValue = 0;
-                                            $potIstirahatKeluarValue = 0;
-                                            $potIstirahatMasukValue = 0;
-                                            $potPulangValue = 0;
-                                            $potLainnyaValue = 0;
-                                        }
+                                         // 2026-11-25: baris digantikan yang benar-benar punya tap
+                                         // tetap mempertahankan potongan (denda telat pengganti).
+                                         if (!($has_masuk || $has_keluar) || $data['status_rkk'] == 'Tidak Hadir' || $attendanceStatus == 'TIDAK HADIR') {
+                                             $potTelatValue = 0;
+                                             $potIstirahatKeluarValue = 0;
+                                             $potIstirahatMasukValue = 0;
+                                             $potPulangValue = 0;
+                                             $potLainnyaValue = 0;
+                                         }
+                                     }
 
                                      if ($bor_total > 0) {
                                          // Borongan: upah & upah dibayar ikut total borongan, bukan gaji master.
@@ -1149,8 +1147,8 @@ function bulkSavePenalties($koneksi, $id_realisasi)
                                         <?php
                                         // 2026-11-11: Baris digantikan — Dibayar juga ditampilkan
                                         // (Upah posisi + Lembur - Potongan, kayak baris biasa).
-                                        // Total & yang dibayar tetap tidak dobel: $total di bawah
-                                        // tetap pakai $upah_setelah_potongan (0 untuk baris ini).
+                                        // 2026-11-25: Total juga pakai nilai dibayar ini supaya
+                                        // potongan benar-benar mengurangi pengeluaran.
                                         $displayDibayar = $upah_setelah_potongan;
                                         if ($is_replaced && $has_tap_pg) {
                                             $displayDibayar = $displayUpah + $finalLembur - $potTotal;
@@ -1165,7 +1163,7 @@ function bulkSavePenalties($koneksi, $id_realisasi)
                                         <td data-label="Upah Dibayar" class="text-right font-black text-blue-700">
                                             <?= rupiah($displayDibayar) ?>
                                         </td>
-                                        <?php if (empty($data['_rangkap'])) $total += $upah_setelah_potongan; ?>
+                                        <?php if (empty($data['_rangkap'])) $total += $displayDibayar; ?>
 
                                             <td data-label="Aksi">
                                                 <div class="flex-action" style="display:flex; flex-direction:row; flex-wrap:nowrap; align-items:center; justify-content:center; gap:4px;">
