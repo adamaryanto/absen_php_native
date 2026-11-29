@@ -2,7 +2,7 @@
 require_once __DIR__ . '/lembur_helper.php';
 include "koneksi.php";
 $id_karyawan = $_GET['id'] ?? '';
-// 2026-11-09: default langsung 1 bulan penuh (dulu hari ini saja) — sama kayak preview.
+// 2026-11-09: default langsung 1 bulan penuh (dulu hari ini saja) â€” sama kayak preview.
 $ttgl1 = $_GET['ttgl1'] ?? date('Y-m-01');
 $ttgl2 = $_GET['ttgl2'] ?? date('Y-m-t');
 if(!isset($_GET['ttgl1']) || !isset($_GET['ttgl2'])){
@@ -49,7 +49,7 @@ $globalDendaIstMasuk=$d_denda['denda_istirahat_masuk']??0;
 $globalDendaPulang=$d_denda['denda_pulang']??0;
 $globalDendaTidakLengkap=$d_denda['denda_tidak_lengkap']??0;
 // 2026-11-09: Cetak Slip (Simple) sekarang baca REALISASI (tb_realisasi_detail),
-// sama seperti Slip Gaji (slip.php) — bukan lagi tap mentah tb_record + upah master.
+// sama seperti Slip Gaji (slip.php) â€” bukan lagi tap mentah tb_record + upah master.
 $sql_real="SELECT r.*, RR.tgl_realisasi AS realisasi_tgl, j.jam_masuk, j.jam_keluar, j.istirahat_masuk, j.istirahat_keluar, j.keterangan as shift_ket, rd.status_rkk FROM tb_realisasi_detail r LEFT JOIN tb_realisasi RR ON RR.id_realisasi = r.id_realisasi LEFT JOIN tb_jadwal j ON r.id_jadwal = j.id_jadwal LEFT JOIN tb_rkk_detail rd ON r.id_rkk_detail = rd.id_rkk_detail WHERE (r.id_karyawan = '" . (int)$id_karyawan . "' OR (r.id_pengganti IS NOT NULL AND r.id_pengganti = '" . (int)$id_karyawan . "' AND r.id_pengganti <> 0)) AND r.tgl_realisasi_detail BETWEEN '$ttgl1' AND '$ttgl2' ORDER BY r.tgl_realisasi_detail ASC";
 $q_real=$koneksi->query($sql_real);
 $rows_real=[];
@@ -70,7 +70,7 @@ foreach ($rows_real as $rr) {
 $rows_real = [];
 foreach ($dedupe as $dv) $rows_real[] = $dv['row'];
 usort($rows_real, function($a, $b){ return strcmp($a['tgl_realisasi_detail'], $b['tgl_realisasi_detail']); });
-// 2026-11-13 (borongan): peta total borongan per id_realisasi_detail —
+// 2026-11-13 (borongan): peta total borongan per id_realisasi_detail â€”
 // upah ikut total borongan, bukan gaji pokok (sama seperti Kelola).
 $bor_map_slip = [];
 $ckBorSlip = $koneksi->query("SHOW TABLES LIKE 'tb_realisasi_borongan'");
@@ -79,15 +79,15 @@ if ($ckBorSlip && $ckBorSlip->num_rows > 0) {
     while ($qBorSlip && ($br = $qBorSlip->fetch_assoc())) $bor_map_slip[(int)$br['id_realisasi_detail']] = (int)$br['total'];
 }
 echo "<table border='1'>";
-echo '<tr><td rowspan="2" style="width:80px; font-weight:bold; text-align:center; vertical-align:middle;">Bulan '.$bulan.'</td><td colspan="8" style="font-weight:bold; text-align:center; font-size:14pt;">SLIP UPAH</td><td colspan="3" rowspan="2" style="font-weight:bold; text-align:center; vertical-align:middle;">OUTSOURCING : '.$osdhk.'</td></tr>';
-echo '<tr><td colspan="8" style="font-weight:bold; text-align:left;">NAMA : '.$namaKaryawan.'</td></tr>';
-echo "<tr><th style='width:90px;'>Tanggal</th><th>Upah</th><th>Jam Masuk</th><th>Jam Pulang</th><th>Pot Telat</th><th>Pot Istirahat</th><th>Pot Pulang</th><th>Pot Tidak Absen</th><th>Pot Lainnya</th><th>Lembur</th><th>Total</th><th>Karyawan Setuju</th><th>OS</th><th>HRD ".$osdhk."</th></tr>";
+echo '<tr><td rowspan="2" style="width:80px; font-weight:bold; text-align:center; vertical-align:middle;">Bulan '.$bulan.'</td><td colspan="9" style="font-weight:bold; text-align:center; font-size:14pt;">SLIP UPAH</td><td colspan="3" rowspan="2" style="font-weight:bold; text-align:center; vertical-align:middle;">OUTSOURCING : '.$osdhk.'</td></tr>';
+echo '<tr><td colspan="9" style="font-weight:bold; text-align:left;">NAMA : '.$namaKaryawan.'</td></tr>';
+echo "<tr><th style='width:90px;'>Tanggal</th><th>Upah</th><th>Jam Masuk</th><th>Jam Pulang</th><th>Istirahat Masuk</th><th>Pot Telat</th><th>Pot Istirahat</th><th>Pot Pulang</th><th>Pot Tidak Absen</th><th>Pot Lainnya</th><th>Lembur</th><th>Total</th><th>Karyawan Setuju</th><th>OS</th><th>HRD ".$osdhk."</th></tr>";
 $totalAll=0;
 if(empty($rows_real)){
-    echo "<tr><td colspan='14' style='text-align:center'>Tidak ada data Realisasi di periode $ttgl1 s/d $ttgl2</td></tr>";
+    echo "<tr><td colspan='15' style='text-align:center'>Tidak ada data Realisasi di periode $ttgl1 s/d $ttgl2</td></tr>";
 } else {
     foreach($rows_real as $row){
-        // 2026-11-13: lembur tampil = jam × tarif EFEKTIF MASTER terkini.
+        // 2026-11-13: lembur tampil = jam Ã— tarif EFEKTIF MASTER terkini.
         $row['lembur'] = lembur_display_rp($koneksi, $row);
         // Baris digantikan: tampil hanya di slip PENGGANTI (sebagai "Hadir").
         $id_pengganti_slip = (int)($row['id_pengganti'] ?? 0);
@@ -99,10 +99,10 @@ if(empty($rows_real)){
         $isLate = (!$is_flexible && !empty($row['ra_masuk']) && $row['ra_masuk'] != '00:00:00' && !empty($row['jam_masuk']) && $row['jam_masuk'] != '00:00:00' && strtotime($row['ra_masuk']) > strtotime($row['jam_masuk']));
         $isLateBreak = (!$is_flexible && !empty($row['ra_istirahat_masuk']) && $row['ra_istirahat_masuk'] != '00:00:00' && !empty($row['istirahat_masuk']) && $row['istirahat_masuk'] != '00:00:00' && strtotime($row['ra_istirahat_masuk']) > strtotime($row['istirahat_masuk']));
         $isEarlyOut = (!$is_flexible && !empty($row['ra_keluar']) && $row['ra_keluar'] != '00:00:00' && !empty($row['jam_keluar']) && $row['jam_keluar'] != '00:00:00' && strtotime($row['ra_keluar']) < strtotime($row['jam_keluar']));
-        $hasIncompleteMain = (
-            (!empty($row['ra_masuk']) && $row['ra_masuk'] != '00:00:00' && (empty($row['ra_keluar']) || $row['ra_keluar'] == '00:00:00')) ||
-            ((empty($row['ra_masuk']) || $row['ra_masuk'] == '00:00:00') && !empty($row['ra_keluar']) && $row['ra_keluar'] != '00:00:00')
-        );
+        $ada_masuk = !empty($row['ra_masuk']) && $row['ra_masuk'] != '00:00:00';
+        $ada_keluar = !empty($row['ra_keluar']) && $row['ra_keluar'] != '00:00:00';
+        $ada_ist = (!empty($row['ra_istirahat_masuk']) && $row['ra_istirahat_masuk'] != '00:00:00') || (!empty($row['ra_istirahat_keluar']) && $row['ra_istirahat_keluar'] != '00:00:00');
+        $hasIncompleteMain = (($ada_masuk xor $ada_keluar) || (!$ada_masuk && !$ada_keluar && $ada_ist));
         // 2026-11-10: Denda tidak lengkap TIDAK lagi menghitung istirahat (samakan dengan preview web).
         $hasIncompleteBreak = false;
         $isEarlyBreak = (!$is_flexible && !empty($row['ra_istirahat_keluar']) && $row['ra_istirahat_keluar'] != '00:00:00' && !empty($row['istirahat_keluar']) && $row['istirahat_keluar'] != '00:00:00' && strtotime($row['ra_istirahat_keluar']) < strtotime($row['istirahat_keluar']));
@@ -129,9 +129,10 @@ if(empty($rows_real)){
         $styleTotal = $totalRow < 0 ? 'color:red;' : '';
         $jamMasuk = (!empty($row['ra_masuk']) && $row['ra_masuk'] != '00:00:00') ? substr($row['ra_masuk'], 0, 5) : '-';
         $jamPulang = (!empty($row['ra_keluar']) && $row['ra_keluar'] != '00:00:00') ? substr($row['ra_keluar'], 0, 5) : '-';
-        echo "<tr><td style='mso-number-format:\"\\@\"; width:90px; white-space:nowrap;'>".date('d/m/Y',strtotime($row['tgl_realisasi_detail']))."</td><td>".rupiah($row['r_upah'])."</td><td>".$jamMasuk."</td><td>".$jamPulang."</td><td>".rupiah($potTelatValue)."</td><td>".rupiah($potIstirahatValue)."</td><td>".rupiah($potPulangValue)."</td><td>".rupiah($potTidakLengkapValue)."</td><td>".rupiah($row['r_potongan_lainnya'])."</td><td>".rupiah($row['lembur'])."</td><td style='font-weight:bold; $styleTotal'>".rupiah($totalRow)."</td><td></td><td></td><td></td></tr>";
+        $jamIstMasuk = (!empty($row['ra_istirahat_masuk']) && $row['ra_istirahat_masuk'] != '00:00:00') ? substr($row['ra_istirahat_masuk'], 0, 5) : '-';
+        echo "<tr><td style='mso-number-format:\"\\@\"; width:90px; white-space:nowrap;'>".date('d/m/Y',strtotime($row['tgl_realisasi_detail']))."</td><td>".rupiah($row['r_upah'])."</td><td>".$jamMasuk."</td><td>".$jamPulang."</td><td>".$jamIstMasuk."</td><td>".rupiah($potTelatValue)."</td><td>".rupiah($potIstirahatValue)."</td><td>".rupiah($potPulangValue)."</td><td>".rupiah($potTidakLengkapValue)."</td><td>".rupiah($row['r_potongan_lainnya'])."</td><td>".rupiah($row['lembur'])."</td><td style='font-weight:bold; $styleTotal'>".rupiah($totalRow)."</td><td></td><td></td><td></td></tr>";
     }
-    echo "<tr style='font-weight:bold; background:#f8f9fa;'><td colspan='10' style='text-align:right'>SUBTOTAL GAJI</td><td style='text-align:right; background:#e0f2fe; color:#1e40af;'>".rupiah($totalAll)."</td><td colspan='3'></td></tr>";
+    echo "<tr style='font-weight:bold; background:#f8f9fa;'><td colspan='11' style='text-align:right'>SUBTOTAL GAJI</td><td style='text-align:right; background:#e0f2fe; color:#1e40af;'>".rupiah($totalAll)."</td><td colspan='3'></td></tr>";
 }
 // ===== Insentif bulanan dinamis (per orang, sama seperti slip Realisasi) =====
 $ins_bulanan = 0; $ins_rencana = 0; $ins_masuk = 0; $ins_diterima = 0; $ins_bulan_label = '';
@@ -155,22 +156,22 @@ if ($ins_bulanan > 0 && !empty($ttgl1)) {
 if ($ins_bulanan > 0) {
     echo "
 <tr style='font-weight:bold; background:#fffbeb;'>
-    <td colspan='10' style='text-align:right; height:30px; vertical-align:middle;'>INSENTIF BULANAN &mdash; " . $ins_bulan_label . "</td>
+    <td colspan='11' style='text-align:right; height:30px; vertical-align:middle;'>INSENTIF BULANAN &mdash; " . $ins_bulan_label . "</td>
     <td style='text-align:right; vertical-align:middle;'>" . rupiah($ins_bulanan) . "</td>
     <td colspan='3'></td>
 </tr>
 <tr>
-    <td colspan='10' style='text-align:right; vertical-align:middle;'>HARI KERJA RENCANA (SEBULAN)</td>
+    <td colspan='11' style='text-align:right; vertical-align:middle;'>HARI KERJA RENCANA (SEBULAN)</td>
     <td style='text-align:right; vertical-align:middle;'>" . $ins_rencana . " hari</td>
     <td colspan='3'></td>
 </tr>
 <tr>
-    <td colspan='10' style='text-align:right; vertical-align:middle;'>HARI MASUK (REALISASI)</td>
+    <td colspan='11' style='text-align:right; vertical-align:middle;'>HARI MASUK (REALISASI)</td>
     <td style='text-align:right; vertical-align:middle;'>" . $ins_masuk . " hari</td>
     <td colspan='3'></td>
 </tr>
 <tr style='font-weight:bold; background:#ecfdf5;'>
-    <td colspan='10' style='text-align:right; height:30px; vertical-align:middle;'>INSENTIF DITERIMA</td>
+    <td colspan='11' style='text-align:right; height:30px; vertical-align:middle;'>INSENTIF DITERIMA</td>
     <td style='text-align:right; vertical-align:middle; color:#065f46;'>" . rupiah($ins_diterima) . "</td>
     <td colspan='3'></td>
 </tr>";
