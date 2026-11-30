@@ -309,7 +309,8 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
     $lembur_per_menit = ceil($lembur_per_jam / 60 * 10) / 10;
 
     // 2. Get all employees in this realization (using LEFT JOIN to include manual employees and RKK fallback)
-    $query_details = $koneksi->query("SELECT RD.id_realisasi_detail, RD.id_karyawan, RD.id_pengganti, RD.id_grup AS grup_id, RD.r_upah as r_upah_lama, RD.upah_manual, RD.nama_karyawan_manual, RD.no_absen_manual, RD.lembur_jam, K.no_absen, KP.no_absen AS no_absen_pengganti, KP.nama_karyawan AS nama_pengganti, KP.upah AS upah_master_pengganti, K.nama_karyawan AS nama_karyawan, K.upah as upah_master, RKKD.upah as upah_rkk, RKKD.status_rkk as status_rkk, RD.id_jadwal as detail_jadwal, RKKD.id_jadwal as rkk_jadwal, RD.status_realisasi_detail, 
+    $query_details = $koneksi->query("SELECT RD.id_realisasi_detail, RD.id_karyawan, RD.id_pengganti, RD.id_grup AS grup_id, RD.r_upah as r_upah_lama, RD.upah_manual, RD.nama_karyawan_manual, RD.no_absen_manual, RD.lembur_jam, K.no_absen, KP.no_absen AS no_absen_pengganti, KP.nama_karyawan AS nama_pengganti, KP.upah AS upah_master_pengganti, K.nama_karyawan AS nama_karyawan, K.upah as upah_master, RKKD.upah as upah_rkk, RKKD.status_rkk as status_rkk, RD.id_jadwal as detail_jadwal, RKKD.id_jadwal as rkk_jadwal, RD.status_realisasi_detail,
+                                      RD.ra_masuk, RD.ra_keluar, RD.ra_istirahat_masuk, RD.ra_istirahat_keluar,
                                       COALESCE(J.keterangan, JR.keterangan) as shift_ket,
                                       COALESCE(J.jam_masuk, JR.jam_masuk) as s_masuk, 
                                       COALESCE(J.jam_keluar, JR.jam_keluar) as s_keluar, 
@@ -896,7 +897,32 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
             $ra_keluar = $log_keluar ? "'" . $log_keluar . "'" : "'00:00:00'";
             $ra_ist_keluar = $log_ist_keluar ? "'" . $log_ist_keluar . "'" : "'00:00:00'";
             $ra_ist_masuk = $log_ist_masuk ? "'" . $log_ist_masuk . "'" : "'00:00:00'";
-            
+
+            // 2026-11-30 JAM_MANUAL: baris yang jamnya sudah dikoreksi di Detail
+            // (status_realisasi_detail = 1) pakai jam tersimpan, bukan tap mesin.
+            // Tanpa ini, Tarik Data menimpa jam manual dengan tap lama lagi.
+            // Denda/lembur ikut dihitung dari jam manual supaya slip konsisten.
+            if ((int)($status_rd ?? 0) === 1) {
+                $jam_manual = function ($v) {
+                    $v = trim((string)$v);
+                    return ($v === '' || $v === '00:00' || $v === '00:00:00') ? null : $v;
+                };
+                $log_masuk = $jam_manual($row['ra_masuk'] ?? '');
+                $log_keluar = $jam_manual($row['ra_keluar'] ?? '');
+                $log_ist_keluar = $jam_manual($row['ra_istirahat_keluar'] ?? '');
+                $log_ist_masuk = $jam_manual($row['ra_istirahat_masuk'] ?? '');
+                $logs = [
+                    'log_masuk' => $log_masuk,
+                    'log_keluar' => $log_keluar,
+                    'log_ist_keluar' => $log_ist_keluar,
+                    'log_ist_masuk' => $log_ist_masuk
+                ];
+                $ra_masuk = $log_masuk ? "'" . $log_masuk . "'" : "'00:00:00'";
+                $ra_keluar = $log_keluar ? "'" . $log_keluar . "'" : "'00:00:00'";
+                $ra_ist_keluar = $log_ist_keluar ? "'" . $log_ist_keluar . "'" : "'00:00:00'";
+                $ra_ist_masuk = $log_ist_masuk ? "'" . $log_ist_masuk . "'" : "'00:00:00'";
+            }
+
             $has_masuk = !empty($log_masuk);
             $has_keluar = !empty($log_keluar);
             $has_ist_keluar = !empty($log_ist_keluar);
@@ -1068,10 +1094,13 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
             $qlb2 = @$koneksi->query("SELECT lembur_jam FROM tb_record_lembur WHERE userid = '$pin_lb' AND tgl = '$tgl_lb' LIMIT 1");
             if ($qlb2 && ($rlb2 = $qlb2->fetch_assoc())) $final_lembur_jam = (float)($rlb2['lembur_jam'] ?? 0);
         }
-        if ($final_lembur_jam === null && (int)($status_rd ?? 0) === 1 && (float)($row['lembur_jam'] ?? 0) > 0) {
-            $final_lembur_jam = (float)$row['lembur_jam'];
+        // Baris manual (status=1): lembur_jam hasil Detail adalah nilai final,
+        // termasuk 0 yang sengaja dikosongkan — jangan dihitung ulang dari tap.
+        if ($final_lembur_jam === null) {
+            $final_lembur_jam = ((int)($status_rd ?? 0) === 1)
+                ? (float)($row['lembur_jam'] ?? 0)
+                : (float)($ot_hours_auto ?? 0);
         }
-        if ($final_lembur_jam === null) $final_lembur_jam = (float)($ot_hours_auto ?? 0);
         if ($final_lembur_jam > 0) {
             $lembur_baru = (int)round($final_lembur_jam * 60 * $lembur_per_menit);
             $lembur_update_sql = "lembur_jam = '$final_lembur_jam', lembur = '$lembur_baru',";

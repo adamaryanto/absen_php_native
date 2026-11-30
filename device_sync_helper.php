@@ -583,6 +583,26 @@ function realisasi_proses_tdr($koneksi, $idrealisasi, $tgl_override = null, $ski
             return [$masuk_time, $ra_keluar, $ra_ik, $ra_im];
         };
 
+        // 2026-11-30 JAM_MANUAL: baris TDR yang jamnya sudah dikoreksi di Detail
+        // (status_realisasi_detail = 1) dikunci, tidak ikut di-rebuild dari tap.
+        // Id barisnya dipertahankan supaya rincian borongan/slip tidak putus.
+        $manual_tdr_by_emp = []; $manual_tdr_names = [];
+        if ($gid_tdr > 0) {
+            $qm = $koneksi->query("SELECT RD.id_karyawan, RD.nama_karyawan_manual, K.nama_karyawan
+                FROM tb_realisasi_detail RD
+                LEFT JOIN ms_karyawan K ON K.id_karyawan = RD.id_karyawan
+                WHERE RD.id_realisasi = '$idrealisasi' AND RD.id_grup IN ($gid_in)
+                  AND COALESCE(RD.status_realisasi_detail, 0) = 1");
+            while ($qm && ($rm = $qm->fetch_assoc())) {
+                $mk = (int)($rm['id_karyawan'] ?? 0);
+                if ($mk > 0) $manual_tdr_by_emp[$mk] = true;
+                $nm_m = trim((string)($rm['nama_karyawan_manual'] ?? ''));
+                if ($nm_m === '') $nm_m = trim((string)($rm['nama_karyawan'] ?? ''));
+                $nn_m = norm_nama_karyawan($nm_m);
+                if ($nn_m !== '') $manual_tdr_names[$nn_m] = true;
+            }
+        }
+
         // Karyawan yang sudah ada di rencana realisasi ini (bukan baris TDR).
         // Baris TANPA GRUP tidak dihitung sebagai rencana: orangnya tidak punya
         // grup perencanaan, jadi kalau tap harus masuk TDR.
@@ -608,6 +628,10 @@ function realisasi_proses_tdr($koneksi, $idrealisasi, $tgl_override = null, $ski
                 if ($np !== '') $plan_norm[$np] = true;
             }
         }
+        // 2026-11-30 JAM_MANUAL: baris TDR yang dikunci manual dianggap "sudah ada"
+        // supaya tap yang sama tidak membuat baris duplikat saat rebuild.
+        foreach ($manual_tdr_by_emp as $mk => $_) $in_plan[$mk] = true;
+        foreach ($manual_tdr_names as $nn_m => $_) $plan_norm[$nn_m] = true;
         $plan_names = array_keys($plan_norm);
         // Nama di mesin sering terpotong (maks ~25 karakter) atau beda 1-2 huruf,
         // mis. "MEDI DERIANTO YUNUS SOLL" vs "MEDI DERIANTO YUNUS SOLLE".
@@ -646,13 +670,15 @@ function realisasi_proses_tdr($koneksi, $idrealisasi, $tgl_override = null, $ski
 
         // REBUILD TOTAL: buang semua baris TDR realisasi ini (termasuk sisa format
         // lama "PIN ...", nama dobel, grup duplikat), lalu isi ulang dari data tap
-        // yang ada sekarang. Jadi tidak ada baris nyangkut antar versi.
+        // yang ada sekarang. Baris manual (status=1) dikecualikan dari hapus.
         if ($gid_tdr > 0) {
-            $koneksi->query("DELETE FROM tb_realisasi_detail WHERE id_realisasi = '$idrealisasi' AND id_grup IN ($gid_in)");
+            $koneksi->query("DELETE FROM tb_realisasi_detail WHERE id_realisasi = '$idrealisasi' AND id_grup IN ($gid_in)
+                AND COALESCE(status_realisasi_detail, 0) <> 1");
         }
         // Buang juga sisa baris PIN dari versi lama yang mungkin nyangkut di grup
         // lain / id_grup kosong, supaya tidak dobel "PIN 13 (Mesin 1)".
         $koneksi->query("DELETE FROM tb_realisasi_detail WHERE id_realisasi = '$idrealisasi'
+            AND COALESCE(status_realisasi_detail, 0) <> 1
             AND (nama_karyawan_manual REGEXP '^PIN [0-9]+' OR nama_karyawan_manual LIKE 'User PIN%' OR nama_karyawan_manual LIKE 'TANPA NAMA%')");
         $exist_names = [];
 

@@ -101,6 +101,7 @@ include "koneksi.php";
         <!-- Footer -->
         <div class="bg-gray-50 px-8 py-4 text-center border-t border-gray-100">
             <p class="text-xs text-gray-400">&copy; <?php echo date('Y'); ?> Application Payroll System</p>
+            <p class="text-xs mt-1"><a href="http://absen-compro.test" target="_blank" rel="noopener" class="text-brand-600 hover:underline">Profil perusahaan</a></p>
         </div>
     </div>
 
