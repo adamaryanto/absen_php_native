@@ -2,7 +2,7 @@
 $host = '127.0.0.1'; 
 $user = 'root'; 
 $pass = ''; 
-$database = 'tes_import_11';
+$database = 'tes_import_13';
 
 $koneksi = mysqli_connect($host, $user, $pass); 
 mysqli_select_db($koneksi, $database); 

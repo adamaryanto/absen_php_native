@@ -982,6 +982,9 @@ if (isset($_POST['ganti_batal']) && !empty($_POST['ganti_tgl']) && isset($_POST[
 								// Query and group data - ambil 1 hari sebelum biar shift malam (18:04 + 06:09) bisa ke-merge walau filter cuma tgl 7
 								$TanggalAwalMinus1 = date('Y-m-d', strtotime($TanggalAwal.' -1 day'));
 								$db_records = $koneksi->query("SELECT * FROM tb_record WHERE tgl BETWEEN '$TanggalAwalMinus1' AND '$TanggalAkhir'" . $os_pin_sub . " ORDER BY tgl ASC, id_record ASC");
+								$tap_count = [];
+								$qtc = $koneksi->query("SELECT TRIM(userid) AS pin, tgl, COUNT(*) AS jml FROM tb_record WHERE tgl BETWEEN '$TanggalAwalMinus1' AND '$TanggalAkhir'" . $os_pin_sub . " GROUP BY TRIM(userid), tgl");
+								while ($qtc && ($rtc = $qtc->fetch_assoc())) $tap_count[trim((string)$rtc['pin']) . '_' . $rtc['tgl']] = (int)$rtc['jml'];
 								$grouped = [];
 								// Roster per-tanggal: tgl|pin => shift (acuan utama; master cuma fallback)
 								$rosterMap = [];
@@ -1001,14 +1004,32 @@ if (isset($_POST['ganti_batal']) && !empty($_POST['ganti_tgl']) && isset($_POST[
 									$is_merged = false;
 									$prev_date = date('Y-m-d', strtotime('-1 day', strtotime($rec_tgl)));
 									$prev_key = $PIN . '_' . $prev_date;
-									// 2026-11-28: tap yang cocok dengan jam masuk shift hari ini
-									// adalah MASUK hari ini, bukan pulang H-1.
+									// 2026-11-30 LUPA_PULANG: samakan dengan grouping_lib.php.
+									// Jadwal fleksibel (00:00-00:00) bukan jadwal nyata.
 									$td_rm = $rosterMap[$rec_tgl . '|' . trim((string)$PIN)] ?? null;
+									$td_m = (string)($td_rm['jam_masuk'] ?? '');
+									$td_k = (string)($td_rm['jam_keluar'] ?? '');
+									$td_jadwal_nyata = ($td_m !== '' && $td_k !== '' && !(substr($td_m, 0, 2) === '00' && substr($td_k, 0, 2) === '00'));
 									$td_cocok_jadwal = false;
-									if (!empty($td_rm['jam_masuk'])) {
-										$td_cocok_jadwal = abs(strtotime($rec_tgl . ' ' . $time) - strtotime($rec_tgl . ' ' . $td_rm['jam_masuk'])) <= 2 * 3600;
+									$td_dist_mulai = null;
+									if ($td_jadwal_nyata) {
+										$td_dist_mulai = abs(strtotime($rec_tgl . ' ' . $time) - strtotime($rec_tgl . ' ' . $td_m));
+										$td_cocok_jadwal = ($td_dist_mulai <= 2 * 3600);
 									}
-									if (!$td_cocok_jadwal && isset($grouped[$prev_key]) && !empty($grouped[$prev_key]['masuk'])) {
+									$td_rm_prev = $rosterMap[$prev_date . '|' . trim((string)$PIN)] ?? null;
+									$td_m_prev = (string)($td_rm_prev['jam_masuk'] ?? '');
+									$td_k_prev = (string)($td_rm_prev['jam_keluar'] ?? '');
+									$td_dist_pulang_prev = null;
+									$td_delta_pulang_prev = null;
+									if ($td_m_prev !== '' && $td_k_prev !== '' && substr($td_m_prev, 0, 2) >= '12' && substr($td_k_prev, 0, 2) <= '12') {
+										$td_out_date = (substr($td_k_prev, 0, 2) < substr($td_m_prev, 0, 2)) ? $rec_tgl : $prev_date;
+										$td_delta_pulang_prev = strtotime($rec_tgl . ' ' . $time) - strtotime($td_out_date . ' ' . $td_k_prev);
+										$td_dist_pulang_prev = abs($td_delta_pulang_prev);
+									}
+									$td_skip_klaim = false;
+									if ($td_dist_pulang_prev !== null && $td_dist_mulai !== null && $td_dist_mulai < $td_dist_pulang_prev) $td_skip_klaim = true;
+									if (($tap_count[trim((string)$PIN) . '_' . $rec_tgl] ?? 0) <= 1 && !($td_delta_pulang_prev !== null && $td_delta_pulang_prev >= -1800 && $td_delta_pulang_prev <= 5 * 3600)) $td_skip_klaim = true;
+									if (!$td_cocok_jadwal && !$td_skip_klaim && isset($grouped[$prev_key]) && !empty($grouped[$prev_key]['masuk'])) {
 										$prev_masuk = $grouped[$prev_key]['masuk'];
 										$prev_pulang = $grouped[$prev_key]['pulang'] ?? '';
 										
@@ -1030,6 +1051,7 @@ if (isset($_POST['ganti_batal']) && !empty($_POST['ganti_tgl']) && isset($_POST[
 											
 											if ($is_valid_merge) {
 												$prev_pulang_ts = !empty($prev_pulang) ? strtotime($prev_date . ' ' . $prev_pulang) : 0;
+												if ($prev_pulang !== '' && abs($curr_timestamp - $prev_pulang_ts) <= 600) continue;
 												if (empty($prev_pulang) || $curr_timestamp > $prev_pulang_ts) {
 													$grouped[$prev_key]['pulang'] = $time;
 												}

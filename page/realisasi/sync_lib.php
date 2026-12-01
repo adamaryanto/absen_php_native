@@ -183,7 +183,7 @@ if (!function_exists('assign_break_logs_by_shift')) {
     }
 }
 
-function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok = false, $tgl_override = null)
+function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok = false, $tgl_override = null, $resync_prev = true)
 {
     // 2026-11-13: simpan nama+PIN ke baris history SAAT SYNC (bukan saat hapus),
     // supaya hapus master tidak menghilangkan nama di Tarik Data & slip.
@@ -824,10 +824,30 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
                     if (!$adalah_out && $d_in <= $d_out && ($best_in_d === null || $d_in < $best_in_d)) { $best_in_d = $d_in; $best_in_j = $jj; }
                     if ($d_out < $d_in && ($best_out_d === null || $d_out < $best_out_d)) { $best_out_d = $d_out; $best_out_j = $jj; $best_out_ts_j = $rts; }
                 }
-                // 2026-11-29 BATAS_PULANG3: tap pulang hanya dihitung kalau
-                // jatuh maksimal 3 jam SETELAH jam pulang jadwal. Lewat dari
-                // itu dianggap bukan pulang (jam pulang dikosongkan).
-                if ($best_out_j !== null && $best_out_ts_j !== null && ($best_out_ts_j - $out_sched_ts) > 3 * 3600) {
+                // 2026-12-01 TARIK_DATA_SAMA: tap yang kebetulan dekat jam
+                // istirahat (mis. masuk 18:06 vs istirahat keluar 18:00) dibuang
+                // oleh filter is_tap_near_break, sehingga jam masuk jadi kosong.
+                // Kalau tidak ada kandidat masuk sama sekali, pakai tap IN
+                // paling awal dari grup — sama seperti tampilan Tarik Data.
+                if ($best_in_j === null) {
+                    $fb_in_j = null; $fb_in_ts = null;
+                    foreach (($grp['raw_times'] ?? []) as $rt_fb2) {
+                        if (empty($rt_fb2['time']) || empty($rt_fb2['tgl'])) continue;
+                        $st_fb2 = (int)($rt_fb2['status'] ?? 0);
+                        if ($st_fb2 === 1 || in_array($st_fb2, [4, 5], true)) continue;
+                        $ts_fb2 = strtotime($rt_fb2['tgl'] . ' ' . $rt_fb2['time']);
+                        if ($ts_fb2 === false) continue;
+                        if ($fb_in_ts === null || $ts_fb2 < $fb_in_ts) {
+                            $fb_in_ts = $ts_fb2;
+                            $fb_in_j = substr((string)$rt_fb2['time'], 0, 5);
+                        }
+                    }
+                    if ($fb_in_j !== null) $best_in_j = $fb_in_j;
+                }
+                // 2026-12-01 BATAS_PULANG5: tap pulang dihitung sampai maksimal
+                // 5 jam SETELAH jam pulang jadwal (mis. shift 13-01 pulang 04:00/05:00).
+                // Lewat dari itu dianggap bukan pulang (jam pulang dikosongkan).
+                if ($best_out_j !== null && $best_out_ts_j !== null && ($best_out_ts_j - $out_sched_ts) > 5 * 3600) {
                     $best_out_j = null;
                     $best_out_ts_j = null;
                 }
@@ -907,20 +927,29 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
                     $v = trim((string)$v);
                     return ($v === '' || $v === '00:00' || $v === '00:00:00') ? null : $v;
                 };
-                $log_masuk = $jam_manual($row['ra_masuk'] ?? '');
-                $log_keluar = $jam_manual($row['ra_keluar'] ?? '');
-                $log_ist_keluar = $jam_manual($row['ra_istirahat_keluar'] ?? '');
-                $log_ist_masuk = $jam_manual($row['ra_istirahat_masuk'] ?? '');
-                $logs = [
-                    'log_masuk' => $log_masuk,
-                    'log_keluar' => $log_keluar,
-                    'log_ist_keluar' => $log_ist_keluar,
-                    'log_ist_masuk' => $log_ist_masuk
-                ];
-                $ra_masuk = $log_masuk ? "'" . $log_masuk . "'" : "'00:00:00'";
-                $ra_keluar = $log_keluar ? "'" . $log_keluar . "'" : "'00:00:00'";
-                $ra_ist_keluar = $log_ist_keluar ? "'" . $log_ist_keluar . "'" : "'00:00:00'";
-                $ra_ist_masuk = $log_ist_masuk ? "'" . $log_ist_masuk . "'" : "'00:00:00'";
+                $m_manual = $jam_manual($row['ra_masuk'] ?? '');
+                $k_manual = $jam_manual($row['ra_keluar'] ?? '');
+                $ik_manual = $jam_manual($row['ra_istirahat_keluar'] ?? '');
+                $im_manual = $jam_manual($row['ra_istirahat_masuk'] ?? '');
+                // Baris status=1 tanpa jam tersimpan (mis. baru ditandai pengganti
+                // lewat Detail) TIDAK boleh dikunci kosong — tap pengganti tetap
+                // harus mengisi absen & upah di baris yang digantikan.
+                if ($m_manual !== null || $k_manual !== null || $ik_manual !== null || $im_manual !== null) {
+                    $log_masuk = $m_manual;
+                    $log_keluar = $k_manual;
+                    $log_ist_keluar = $ik_manual;
+                    $log_ist_masuk = $im_manual;
+                    $logs = [
+                        'log_masuk' => $log_masuk,
+                        'log_keluar' => $log_keluar,
+                        'log_ist_keluar' => $log_ist_keluar,
+                        'log_ist_masuk' => $log_ist_masuk
+                    ];
+                    $ra_masuk = $log_masuk ? "'" . $log_masuk . "'" : "'00:00:00'";
+                    $ra_keluar = $log_keluar ? "'" . $log_keluar . "'" : "'00:00:00'";
+                    $ra_ist_keluar = $log_ist_keluar ? "'" . $log_ist_keluar . "'" : "'00:00:00'";
+                    $ra_ist_masuk = $log_ist_masuk ? "'" . $log_ist_masuk . "'" : "'00:00:00'";
+                }
             }
 
             $has_masuk = !empty($log_masuk);
@@ -1176,6 +1205,22 @@ function syncRealisasiData($koneksi, $id_realisasi, $prelogs = null, $prelogs_ok
         //     sama dengan id_pengganti di baris lain Realisasi ini (tidak dirujuk digantikan dan
         //     merupakan sisa "KARYAWAN TAMBAHAN" yang tidak terpakai setelah sistem "Ganti Karyawan").
         $koneksi->query("DELETE FROM tb_realisasi_detail WHERE id_grup = '$gt_e' AND id_realisasi = '$id_realisasi' AND id_karyawan > 0 AND (id_pengganti IS NULL OR id_pengganti = 0) AND id_karyawan IN (SELECT pg_id FROM (SELECT DISTINCT id_pengganti AS pg_id FROM tb_realisasi_detail WHERE id_realisasi = '$id_realisasi' AND id_pengganti IS NOT NULL AND id_pengganti > 0) AS x)");
+    }
+
+    // 2026-11-30 LUPA_PULANG: hitung ulang realisasi H-1 sekali (tanpa rekursi)
+    // dengan jendela tap H-2..H. Tap dini hari yang jadi pulang H-1 tidak boleh
+    // nyangkut sebagai masuk H+1. Realisasi sudah approve / slip dibayar dilewati.
+    if (!empty($resync_prev) && (int)$id_realisasi > 0) {
+        $tp_prev_e = $koneksi->real_escape_string($tgl_prev);
+        $qprev = $koneksi->query("SELECT id_realisasi FROM tb_realisasi
+            WHERE tgl_realisasi = '$tp_prev_e' AND COALESCE(status_realisasi, 0) < 2
+            ORDER BY id_realisasi DESC LIMIT 1");
+        if ($qprev && ($rprev = $qprev->fetch_assoc())) {
+            $id_prev = (int)$rprev['id_realisasi'];
+            if ($id_prev > 0 && $id_prev !== (int)$id_realisasi) {
+                @syncRealisasiData($koneksi, $id_prev, null, false, null, false);
+            }
+        }
     }
 
     return $count;

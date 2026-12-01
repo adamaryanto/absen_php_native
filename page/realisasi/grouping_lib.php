@@ -11,6 +11,14 @@ if (!function_exists('group_taps_by_pin_date')) {
         $db_records = $koneksi->query("SELECT * FROM tb_record WHERE tgl BETWEEN '$qa' AND '$qb'" . $os_pin_sub . " ORDER BY tgl ASC, id_record ASC");
         if (!$db_records) return $grouped;
 
+        // 2026-11-30 LUPA_PULANG: jumlah tap per PIN|tanggal dipakai untuk
+        // memutuskan apakah tap dini hari boleh "dipinjam" sebagai pulang H-1.
+        $tap_count = [];
+        $qtc = $koneksi->query("SELECT TRIM(userid) AS pin, tgl, COUNT(*) AS jml FROM tb_record WHERE tgl BETWEEN '$qa' AND '$qb'" . $os_pin_sub . " GROUP BY TRIM(userid), tgl");
+        while ($qtc && ($rtc = $qtc->fetch_assoc())) {
+            $tap_count[trim((string)$rtc['pin']) . '_' . $rtc['tgl']] = (int)$rtc['jml'];
+        }
+
         while ($row_rec = $db_records->fetch_assoc()) {
             $PIN = trim((string)$row_rec['userid']);
             $DateTime = $row_rec['detail_waktu'];
@@ -31,12 +39,39 @@ if (!function_exists('group_taps_by_pin_date')) {
                 && substr((string)$shift_prev['m'], 0, 2) >= '12' && substr((string)$shift_prev['k'], 0, 2) <= '12');
             $shift_mulai_sore = ($shift_prev !== null && !empty($shift_prev['m']) && substr((string)$shift_prev['m'], 0, 2) >= '10');
             $shift_hari_ini = $shift_map[$PIN . '_' . $rec_tgl] ?? null;
+            // 2026-11-30: jadwal FLEKSIBEL (00:00-00:00) bukan jadwal nyata.
+            // Kalau ikut dihitung, tap 01:03 selalu "cocok jadwal hari ini"
+            // sehingga aturan gabung ke shift malam H-1 tidak pernah jalan.
+            $m_hari_ini = (string)($shift_hari_ini['m'] ?? '');
+            $k_hari_ini = (string)($shift_hari_ini['k'] ?? '');
+            $jadwal_hari_ini_nyata = ($m_hari_ini !== '' && $k_hari_ini !== ''
+                && !(substr($m_hari_ini, 0, 2) === '00' && substr($k_hari_ini, 0, 2) === '00'));
             $tap_cocok_jadwal_hari_ini = false;
-            if ($shift_hari_ini !== null && !empty($shift_hari_ini['m'])) {
-                $selisih_jadwal = abs(strtotime($rec_tgl . ' ' . $time) - strtotime($rec_tgl . ' ' . $shift_hari_ini['m'])) / 3600;
-                $tap_cocok_jadwal_hari_ini = ($selisih_jadwal <= 2);
+            $dist_mulai_hari_ini = null;
+            if ($jadwal_hari_ini_nyata) {
+                $dist_mulai_hari_ini = abs(strtotime($rec_tgl . ' ' . $time) - strtotime($rec_tgl . ' ' . $m_hari_ini));
+                $tap_cocok_jadwal_hari_ini = ($dist_mulai_hari_ini <= 2 * 3600);
             }
-            if (!$tap_cocok_jadwal_hari_ini && ($is_shift_malam || $shift_mulai_sore) && (int)substr($time, 0, 2) < 6 && isset($grouped[$prev_key]) && !empty($grouped[$prev_key]['masuk'])) {
+            // Jarak tap ke jam pulang jadwal H-1 (shift malam pulangnya besok).
+            $dist_pulang_prev = null;
+            $delta_pulang_prev = null;
+            if ($is_shift_malam && !empty($shift_prev['k'])) {
+                $out_date_prev = (substr((string)$shift_prev['k'], 0, 2) < substr((string)$shift_prev['m'], 0, 2)) ? $rec_tgl : $prev_date;
+                $delta_pulang_prev = strtotime($rec_tgl . ' ' . $time) - strtotime($out_date_prev . ' ' . $shift_prev['k']);
+                $dist_pulang_prev = abs($delta_pulang_prev);
+            }
+            $skip_klaim = false;
+            if ($dist_pulang_prev !== null && $dist_mulai_hari_ini !== null && $dist_mulai_hari_ini < $dist_pulang_prev) {
+                // Tap lebih dekat ke jam masuk H+1 -> itu MASUK, pulang H-1 tetap kosong.
+                $skip_klaim = true;
+            }
+            if (($tap_count[$PIN . '_' . $rec_tgl] ?? 0) <= 1
+                && !($delta_pulang_prev !== null && $delta_pulang_prev >= -1800 && $delta_pulang_prev <= 5 * 3600)) {
+                // Cuma satu tap hari ini dan tidak masuk jendela pulang H-1
+                // (maks 5 jam setelah jadwal): jangan dipinjam (lupa absen pulang).
+                $skip_klaim = true;
+            }
+            if (!$tap_cocok_jadwal_hari_ini && !$skip_klaim && ($is_shift_malam || $shift_mulai_sore) && (int)substr($time, 0, 2) < 6 && isset($grouped[$prev_key]) && !empty($grouped[$prev_key]['masuk'])) {
                 $g_prev = $grouped[$prev_key];
                 $anchor_str = !empty($g_prev['pulang']) ? $g_prev['pulang'] : '';
                 if ($anchor_str === '' && !empty($g_prev['raw_times'])) {
@@ -47,6 +82,12 @@ if (!function_exists('group_taps_by_pin_date')) {
                     $anchor_ts = strtotime($prev_date . ' ' . $anchor_str);
                     $curr_ts_dini = strtotime($rec_tgl . ' ' . $time);
                     $diff_dini = ($curr_ts_dini - $anchor_ts) / 3600;
+                    if (abs($diff_dini) * 3600 <= 600) {
+                        // Tap kembar dari mesin (mis. 05:20:32 & 05:20:35):
+                        // jangan dibuat grup hari ini lagi, biar tidak jadi
+                        // "pulang" ganda di dua realisasi.
+                        continue;
+                    }
                     if ($diff_dini > 0 && $diff_dini <= 15) {
                         $grouped[$prev_key]['pulang'] = $time;
                         $grouped[$prev_key]['raw_times'][] = ['time' => $time, 'status' => $Status, 'tgl' => $rec_tgl];
@@ -59,7 +100,7 @@ if (!function_exists('group_taps_by_pin_date')) {
             // (mis. shift 19-07: masuk 19:04 H-1, pulang 07:13 H+1). Kalau tap
             // terakhir/pulang grup H-1 ada di sore/malam (>=18:00) dan jaraknya
             // <=16 jam, gabungkan ke grup H-1, jangan jadikan masuk hari ini.
-            if (!$tap_cocok_jadwal_hari_ini && $is_shift_malam && (int)substr($time, 0, 2) <= 12 && isset($grouped[$prev_key]) && !empty($grouped[$prev_key]['masuk'])) {
+            if (!$tap_cocok_jadwal_hari_ini && !$skip_klaim && $is_shift_malam && (int)substr($time, 0, 2) <= 12 && isset($grouped[$prev_key]) && !empty($grouped[$prev_key]['masuk'])) {
                 $g_prev2 = $grouped[$prev_key];
                 $anchor2 = !empty($g_prev2['pulang']) ? $g_prev2['pulang'] : '';
                 if ($anchor2 === '' && !empty($g_prev2['raw_times'])) {
@@ -81,7 +122,7 @@ if (!function_exists('group_taps_by_pin_date')) {
             // Merge 16 jam dari jam MASUK H-1 hanya untuk grup yang mulai sore/malam
             // (>=18:00). Kalau H-1 mulai pagi/siang, tap dini hari hari ini lebih
             // mungkin MASUK hari ini, bukan pulang H-1.
-            if (!$tap_cocok_jadwal_hari_ini && isset($grouped[$prev_key]) && !empty($grouped[$prev_key]['masuk'])
+            if (!$tap_cocok_jadwal_hari_ini && !$skip_klaim && isset($grouped[$prev_key]) && !empty($grouped[$prev_key]['masuk'])
                 && (int)substr((string)$grouped[$prev_key]['masuk'], 0, 2) >= 18) {
                 $prev_masuk = $grouped[$prev_key]['masuk'];
                 $prev_pulang = $grouped[$prev_key]['pulang'] ?? '';
